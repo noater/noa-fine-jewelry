@@ -1,16 +1,79 @@
-# React + Vite
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+# NOA Fine Jewelry
 
-Currently, two official plugins are available:
+A full-stack jewelry storefront and shop-management application.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Project status
 
-## React Compiler
+Under development as a final full-stack course project.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Technologies
 
-## Expanding the ESLint configuration
+- Frontend: React, Vite, React Router
+- Backend: Node.js, Express
+- Testing: Node.js built-in test runner
+- Database: PostgreSQL with Prisma (planned)
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+## Project structure
+
+- `src/` — React frontend
+- `public/` — Product images and public assets
+- `server/` — Express backend
+- `server/tests/` — Automated backend tests
+
+## Running the frontend
+
+From the project root:
+
+```powershell
+npm.cmd install
+npm.cmd run dev
+```
+
+The React frontend runs at `http://localhost:5173`.
+
+## Running the backend
+
+Open a second terminal:
+
+```powershell
+cd server
+npm.cmd install
+npm.cmd start
+```
+
+The Express backend runs at `http://localhost:3000`.
+
+## Current API endpoints
+
+### GET /api/health
+
+Returns:
+
+```json
+{
+  "status": "ok",
+  "message": "NOA Fine Jewelry API is running"
+}
+```
+
+## Running backend tests
+
+From the `server` directory:
+
+```powershell
+npm.cmd test
+```
+
+## Planned features
+
+- PostgreSQL product database
+- Product API
+- Admin authentication
+- Product-management dashboard
+- Customer order storage
+
+## Development workflow
+
+Development is organized using GitHub Issues, a Kanban board,
+feature branches, pull requests, and peer code reviews.
