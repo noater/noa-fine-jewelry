@@ -1,6 +1,5 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import ProductCard from "../components/ProductCard";
-import { getProducts } from "../data/products";
 import banner from "../assets/banner-spring.jpg";
 
 const categories = [
@@ -13,10 +12,49 @@ const categories = [
 ];
 
 export default function Home() {
-  const products = getProducts();
+  const [products, setProducts] = useState([]);
   const [selectedCategory, setSelectedCategory] = useState("all");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
-  const filteredProducts =
+
+useEffect(() => {
+  const controller = new AbortController();
+
+  async function loadProducts() {
+    try {
+      setLoading(true);
+      setError("");
+
+      const response = await fetch(
+        "http://localhost:3000/api/products",
+        { signal: controller.signal }
+      );
+
+      if (!response.ok) {
+        throw new Error("Failed to fetch products");
+      }
+
+      const data = await response.json();
+      setProducts(data);
+    } catch (error) {
+      if (error.name !== "AbortError") {
+        console.error("Error loading products:", error);
+        setError("Unable to load jewelry products. Please try again later.");
+      }
+    } finally {
+      if (!controller.signal.aborted) {
+        setLoading(false);
+      }
+    }
+  }
+
+  loadProducts();
+
+  return () => controller.abort();
+}, []);
+
+ const filteredProducts =
     selectedCategory === "all"
       ? products
       : products.filter((product) => product.category === selectedCategory);
@@ -51,11 +89,19 @@ export default function Home() {
           ))}
         </div>
 
-        <div className="product-grid">
-          {filteredProducts.map((product) => (
-            <ProductCard product={product} key={product.id} />
-          ))}
-        </div>
+      
+{loading ? (
+  <p role="status">Loading jewelry collection...</p>
+) : error ? (
+  <p role="alert">{error}</p>
+) : (
+  <div className="product-grid">
+    {filteredProducts.map((product) => (
+      <ProductCard product={product} key={product.id} />
+    ))}
+  </div>
+)}
+
       </div>
     </div>
   );
