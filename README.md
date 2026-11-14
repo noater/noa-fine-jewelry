@@ -12,7 +12,7 @@ Under development as a final full-stack course project.
 - Frontend: React, Vite, React Router
 - Backend: Node.js, Express
 - Testing: Node.js built-in test runner
-- Database: PostgreSQL with Prisma (planned)
+- Database: PostgreSQL with Prisma 
 
 ## Project structure
 
@@ -56,6 +56,42 @@ Returns:
   "message": "NOA Fine Jewelry API is running"
 }
 ```
+
+### GET /api/products
+
+Retrieves the jewelry product catalog from Neon PostgreSQL
+using Prisma.
+
+Returns a JSON array of products containing:
+- id
+- name
+- price
+- category
+- image
+- description
+- requiresSize
+
+Products are returned in ascending ID order.
+
+### CORS
+
+During local development, the Express API allows requests
+from http://localhost:5173 (React/Vite).
+
+## Database setup
+
+The backend uses Neon PostgreSQL and Prisma 7.
+
+From the server directory:
+
+1. Install dependencies: `npm.cmd install`
+2. Configure `DATABASE_URL` in `server/.env`
+3. Generate Prisma Client: `npx.cmd prisma generate`
+4. Apply migrations: `npx.cmd prisma migrate deploy`
+5. Import initial products: `npx.cmd prisma db seed`
+
+Never commit `.env` or database credentials.
+
 
 ## Running backend tests
 
