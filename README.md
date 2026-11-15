@@ -94,9 +94,24 @@ Products are returned in ascending ID order.
 
 An empty database returns an empty array.
 
+
 ### CORS
 
-During local development, the Express API allows requests from http://localhost:5173 (React/Vite).
+The Express backend allows requests from the React frontend.
+
+By default, the allowed origin is `http://localhost:5173`.
+
+For deployment, configure the optional `FRONTEND_URL` environment variable in `server/.env`:
+
+```dotenv
+FRONTEND_URL=https://www.example.com
+```
+
+Replace the example URL with the actual frontend address.
+
+If `FRONTEND_URL` is not configured, the backend uses
+`http://localhost:5173` for local development.
+
 
 ## Database setup
 
