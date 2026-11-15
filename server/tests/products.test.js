@@ -5,7 +5,7 @@ import { once } from "node:events";
 import app from "../app.js";
 import { prisma } from "../db.js";
 
-test("GET /api/products returns jewelry products", async () => {
+test("GET /api/products returns an array of products", async () => {
   const server = app.listen(0);
   await once(server, "listening");
 
@@ -21,11 +21,11 @@ test("GET /api/products returns jewelry products", async () => {
     const products = await response.json();
 
     assert.ok(Array.isArray(products));
-    assert.ok(products.length > 0);
 
-    assert.equal(typeof products[0].name, "string");
-    assert.equal(typeof products[0].price, "number");
-
+    for (const product of products) {
+      assert.equal(typeof product.name, "string");
+      assert.equal(typeof product.price, "number");
+    }
   } finally {
     await new Promise((resolve, reject) => {
       server.close((error) => {

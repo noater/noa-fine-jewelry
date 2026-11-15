@@ -21,28 +21,47 @@ Under development as a final full-stack course project.
 - `server/` — Express backend
 - `server/tests/` — Automated backend tests
 
+
 ## Running the frontend
 
 From the project root:
 
-```powershell
-npm.cmd install
-npm.cmd run dev
+```bash
+npm install
+npm run dev
 ```
 
-The React frontend runs at `http://localhost:5173`.
+The React frontend runs at http://localhost:5173.
 
 ## Running the backend
 
-Open a second terminal:
+First, complete the database setup described below.
 
-```powershell
+Open a second terminal and run:
+
+```bash
 cd server
-npm.cmd install
-npm.cmd start
+npm install
+npm start
 ```
 
-The Express backend runs at `http://localhost:3000`.
+The Express backend runs at http://localhost:3000.
+
+### Windows PowerShell note
+
+On Windows PowerShell, npm commands may be blocked by the script execution policy.
+
+If this happens, use `npm.cmd` instead of `npm`, and `npx.cmd` instead of `npx`.
+
+For example:
+
+```powershell
+npm.cmd install
+npm.cmd run dev
+npx.cmd prisma generate
+```
+
+On macOS and Linux, use the standard `npm` and `npx` commands shown in this README.
 
 ## Current API endpoints
 
@@ -59,10 +78,10 @@ Returns:
 
 ### GET /api/products
 
-Retrieves the jewelry product catalog from Neon PostgreSQL
-using Prisma.
+Retrieves the jewelry product catalog from Neon PostgreSQL using Prisma.
 
 Returns a JSON array of products containing:
+
 - id
 - name
 - price
@@ -73,33 +92,72 @@ Returns a JSON array of products containing:
 
 Products are returned in ascending ID order.
 
+An empty database returns an empty array.
+
+
 ### CORS
 
-During local development, the Express API allows requests
-from http://localhost:5173 (React/Vite).
+The Express backend allows requests from the React frontend.
+
+By default, the allowed origin is `http://localhost:5173`.
+
+For deployment, configure the optional `FRONTEND_URL` environment variable in `server/.env`:
+
+```dotenv
+FRONTEND_URL=https://www.example.com
+```
+
+Replace the example URL with the actual frontend address.
+
+If `FRONTEND_URL` is not configured, the backend uses
+`http://localhost:5173` for local development.
+
 
 ## Database setup
 
 The backend uses Neon PostgreSQL and Prisma 7.
 
-From the server directory:
+From the `server` directory:
 
-1. Install dependencies: `npm.cmd install`
-2. Configure `DATABASE_URL` in `server/.env`
-3. Generate Prisma Client: `npx.cmd prisma generate`
-4. Apply migrations: `npx.cmd prisma migrate deploy`
-5. Import initial products: `npx.cmd prisma db seed`
+1. Install dependencies:
+
+   ```bash
+   npm install
+   ```
+
+2. Create or configure `server/.env` with your own Neon PostgreSQL `DATABASE_URL`.
+
+3. Generate Prisma Client:
+
+   ```bash
+   npx prisma generate
+   ```
+
+4. Apply database migrations:
+
+   ```bash
+   npx prisma migrate deploy
+   ```
+
+5. Import initial products:
+
+   ```bash
+   npx prisma db seed
+   ```
 
 Never commit `.env` or database credentials.
 
+Use the Windows PowerShell command variants described above when needed.
 
 ## Running backend tests
 
 From the `server` directory:
 
-```powershell
-npm.cmd test
+```bash
+npm test
 ```
+
+The tests check the health endpoint and Products API.
 
 ## Planned features
 
