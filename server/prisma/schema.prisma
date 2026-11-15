@@ -22,6 +22,7 @@ model Product {
   description  String
 
   orderItems OrderItem[]
+  images ProductImage[]
 }
 
 enum Role {
@@ -70,5 +71,16 @@ model OrderItem {
   quantity    Int
   goldColor   String?
   ringSize    String?
+}
+
+model ProductImage {
+  id        Int     @id @default(autoincrement())
+  productId Int
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  imagePath String
+  altText   String
+  sortOrder Int     @default(0)
+
+  @@index([productId, sortOrder])
 }
 
