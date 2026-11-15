@@ -16,6 +16,7 @@ const prisma = new PrismaClient({ adapter });
 async function main() {
   const products = getProducts();
 
+  // Seed the original jewelry products.
   for (const product of products) {
     await prisma.product.upsert({
       where: { id: product.id },
@@ -42,6 +43,53 @@ async function main() {
   `;
 
   console.log(`Seeded ${products.length} products.`);
+
+  // Seed the first product's gallery photographs.
+  const firstRing = products.find((product) => product.id === 1);
+
+  if (!firstRing) {
+    throw new Error("Geometric Signet Ring (ID 1) not found");
+  }
+
+  const galleryImages = [
+    {
+      productId: firstRing.id,
+      imagePath: firstRing.image,
+      altText: "14K yellow gold geometric signet ring, angled view",
+      sortOrder: 0,
+    },
+    {
+      productId: firstRing.id,
+      imagePath: "/images/geometric-signet-ring-side.jpeg",
+      altText: "Side view of a 14K yellow gold geometric signet ring",
+      sortOrder: 1,
+    },
+  ];
+
+  let createdImages = 0;
+
+  for (const image of galleryImages) {
+    const existingImage = await prisma.productImage.findFirst({
+      where: {
+        productId: image.productId,
+        imagePath: image.imagePath,
+      },
+    });
+
+    if (!existingImage) {
+      await prisma.productImage.create({
+        data: image,
+      });
+
+      createdImages++;
+    }
+  }
+
+  console.log(
+    `Gallery images: ${createdImages} created, ${
+      galleryImages.length - createdImages
+    } already existed.`
+  );
 }
 
 main()
