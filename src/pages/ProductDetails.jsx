@@ -23,6 +23,9 @@ export default function ProductDetails() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
+  // Gallery selection
+  const [selectedImageIndex, setSelectedImageIndex] = useState(0);
+
   // Customer selections
   const [selectedGoldColor, setSelectedGoldColor] =
     useState("Yellow Gold");
@@ -37,6 +40,7 @@ export default function ProductDetails() {
         setLoading(true);
         setError("");
         setProduct(null);
+        setSelectedImageIndex(0);
 
         const response = await fetch(
           "http://localhost:3000/api/products",
@@ -128,14 +132,91 @@ export default function ProductDetails() {
     return null;
   }
 
+  // Use database gallery images when available.
+  // Otherwise, fall back to the original product image.
+  const storedImages = Array.isArray(product.images)
+    ? product.images.filter(
+        (image) =>
+          typeof image.imagePath === "string" &&
+          image.imagePath.trim() !== ""
+      )
+    : [];
+
+  const galleryImages =
+    storedImages.length > 0
+      ? storedImages
+      : [
+          {
+            id: "default",
+            imagePath: product.image,
+            altText: product.name,
+          },
+        ];
+
+  const activeImage =
+    galleryImages[selectedImageIndex] || galleryImages[0];
+
   return (
     <div className="page">
       <div className="container">
         <div className="product-detail">
+
+          {/* Product image gallery */}
           <div className="product-detail-image">
-            <img src={product.image} alt={product.name} />
+            <img
+              src={activeImage.imagePath}
+              alt={activeImage.altText || product.name}
+            />
+
+            {/* Show thumbnails only when multiple images exist */}
+            {galleryImages.length > 1 && (
+              <div
+                aria-label="Product photographs"
+                style={{
+                  display: "flex",
+                  flexWrap: "wrap",
+                  gap: "10px",
+                  marginTop: "16px",
+                  justifyContent: "center",
+                }}
+              >
+                {galleryImages.map((image, index) => (
+                  <button
+                    key={image.id ?? index}
+                    type="button"
+                    onClick={() => setSelectedImageIndex(index)}
+                    aria-label={`View photo ${index + 1} of ${galleryImages.length}`}
+                    aria-pressed={selectedImageIndex === index}
+                    style={{
+                      padding: "3px",
+                      border:
+                        selectedImageIndex === index
+                          ? "2px solid #8e6c56"
+                          : "1px solid #cccccc",
+                      borderRadius: "8px",
+                      backgroundColor: "white",
+                      cursor: "pointer",
+                    }}
+                  >
+                    <img
+                      src={image.imagePath}
+                      alt=""
+                      loading="lazy"
+                      style={{
+                        width: "64px",
+                        height: "64px",
+                        objectFit: "cover",
+                        display: "block",
+                        borderRadius: "4px",
+                      }}
+                    />
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
+          {/* Product information and shopping options */}
           <div className="product-detail-content">
             <h1 className="product-detail-name">
               {product.name}

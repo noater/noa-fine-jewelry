@@ -21,9 +21,19 @@ app.get("/api/health", (req, res) => {
 
 app.get("/api/products", async (req, res) => {
   try {
-    const products = await prisma.product.findMany({
-      orderBy: { id: "asc" },
-    });
+  
+const products = await prisma.product.findMany({
+  orderBy: { id: "asc" },
+  include: {
+    images: {
+      orderBy: [
+        { sortOrder: "asc" },
+        { id: "asc" },
+      ],
+    },
+  },
+});
+
 
     res.json(products);
   } catch (error) {
