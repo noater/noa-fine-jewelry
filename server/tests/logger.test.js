@@ -2,58 +2,105 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { readFile } from "node:fs/promises";
-import { fileURLToPath } from "node:url";
-import { requestLogger } from "../logger.js";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
-const logFile = fileURLToPath(
-  new URL("../logs/server.log", import.meta.url)
-);
+test("logger records safe information in a separate test file", async () => {
+  const tempDir = await mkdtemp(
+    join(tmpdir(), "noa-logger-test-")
+  );
 
-test("request logger records requests without query parameters", async () => {
-  const route = `/logging-test-${Date.now()}-${process.pid}`;
+  const logFile = join(tempDir, "test.log");
+  const previousLogFile = process.env.LOG_FILE;
 
-  // Simulate an incoming request containing private information.
-  const req = {
-    method: "GET",
-    route: { path: route },
-    originalUrl: `${route}?email=private@example.com`,
-  };
+  process.env.LOG_FILE = logFile;
 
-  const res = new EventEmitter();
-  res.statusCode = 200;
+  try {
+    // Import after configuring the test log location.
+    const { requestLogger, logServerError } =
+      await import("../logger.js");
 
-  let nextCalled = false;
+    const req = {
+      method: "GET",
+      route: { path: "/api/products/:id" },
+      originalUrl:
+        "/api/products/7?email=private@example.com",
+    };
 
-  requestLogger(req, res, () => {
-    nextCalled = true;
-  });
+    const res = new EventEmitter();
+    res.statusCode = 404;
 
-  assert.equal(nextCalled, true);
+    let nextCalled = false;
 
-  // Simulate Express finishing the response.
-  res.emit("finish");
+    requestLogger(req, res, () => {
+      nextCalled = true;
+    });
 
-  // File writing is asynchronous, so check until the entry appears.
-  let entry = "";
+    assert.equal(nextCalled, true);
 
-  for (let attempt = 0; attempt < 40; attempt++) {
-    const contents = await readFile(logFile, "utf8").catch(
-      (error) => {
-        if (error.code === "ENOENT") return "";
-        throw error;
+    // Simulate Express completing a request.
+    res.emit("finish");
+
+    // Simulate an error with a useful database code.
+    const error = new Error("private@example.com");
+    error.code = "P2025";
+
+    logServerError("Product lookup failed", error);
+
+    // Wait for asynchronous file writes to complete.
+    let contents = "";
+
+    for (let attempt = 0; attempt < 40; attempt++) {
+      contents = await readFile(logFile, "utf8").catch(
+        (error) => {
+          if (error.code === "ENOENT") return "";
+          throw error;
+        }
+      );
+
+      if (
+        contents.includes("WARN GET") &&
+        contents.includes("Product lookup failed")
+      ) {
+        break;
       }
+
+      await new Promise((resolve) =>
+        setTimeout(resolve, 50)
+      );
+    }
+
+    assert.match(
+      contents,
+      /WARN GET \/api\/products\/:id 404/
     );
 
-    entry =
-      contents.split("\n").find((line) => line.includes(route)) || "";
+    assert.match(
+      contents,
+      /ERROR Product lookup failed: Error code=P2025/
+    );
 
-    if (entry) break;
+    // Sensitive information must not appear in the log.
+    assert.doesNotMatch(
+      contents,
+      /private@example\.com/
+    );
 
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.doesNotMatch(
+      contents,
+      /\?email=/
+    );
+  } finally {
+    if (previousLogFile === undefined) {
+      delete process.env.LOG_FILE;
+    } else {
+      process.env.LOG_FILE = previousLogFile;
+    }
+
+    await rm(tempDir, {
+      recursive: true,
+      force: true,
+    });
   }
-
-  assert.ok(entry, "Expected a request log entry");
-  assert.match(entry, /INFO GET .* 200 /);
-  assert.doesNotMatch(entry, /private@example.com/);
 });
