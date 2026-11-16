@@ -1,15 +1,21 @@
 
 import express from "express";
 import cors from "cors";
+import { requestLogger, logServerError } from "./logger.js";
 
 // Create an Express application using the supplied database.
 export function createApp(database) {
   const app = express();
 
+  // Record completed API requests.
+  app.use(requestLogger);
+
+  // Allow requests from the configured frontend.
   app.use(cors({
     origin: process.env.FRONTEND_URL || "http://localhost:5173",
   }));
 
+  // Health endpoint.
   app.get("/api/health", (req, res) => {
     res.json({
       status: "ok",
@@ -17,6 +23,7 @@ export function createApp(database) {
     });
   });
 
+  // Retrieve products and their gallery images.
   app.get("/api/products", async (req, res) => {
     try {
       const products = await database.product.findMany({
@@ -33,12 +40,25 @@ export function createApp(database) {
 
       res.json(products);
     } catch (error) {
-      console.error("Failed to fetch products:", error);
+      logServerError("GET /api/products failed", error);
 
       res.status(500).json({
         error: "Could not load products",
       });
     }
+  });
+
+  // Handle unexpected Express errors.
+  app.use((error, req, res, next) => {
+    logServerError("Unhandled API error", error);
+
+    if (res.headersSent) {
+      return next(error);
+    }
+
+    res.status(500).json({
+      error: "Internal server error",
+    });
   });
 
   return app;
