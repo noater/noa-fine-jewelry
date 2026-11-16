@@ -159,6 +159,41 @@ npm test
 
 The tests check the health endpoint and Products API.
 
+
+
+## Backend logging
+
+The Express backend records completed HTTP requests and server errors.
+
+Request logs include:
+- Date and time
+- HTTP method
+- Matched route pattern
+- HTTP status code
+- Request duration
+
+Log levels:
+- INFO — successful requests
+- WARN — HTTP 4xx responses
+- ERROR — HTTP 5xx responses and server errors
+
+Server errors include the error type and a technical error code when available.
+
+Logs are written to `server/logs/server.log` by default.
+
+For privacy, query parameters, raw error messages, stack traces, and database credentials are not intentionally logged.
+
+The log directory is created automatically and is ignored by Git.
+
+### Testing the logger
+
+From the `server` directory, run `npm test`.
+
+The logging test uses a temporary file, configured through the `LOG_FILE` environment variable, instead of writing into the application's real log file.
+
+The test verifies log severity and confirms that sensitive query information is excluded.
+
+
 ## Planned features
 
 - PostgreSQL product database
