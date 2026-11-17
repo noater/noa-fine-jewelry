@@ -27,7 +27,7 @@ useEffect(() => {
       setError("");
 
       const response = await fetch(
-        "http://localhost:3000/api/products",
+        "/api/products",
         { signal: controller.signal }
       );
 

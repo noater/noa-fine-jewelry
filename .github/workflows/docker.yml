@@ -1,0 +1,68 @@
+
+name: Docker Build and Smoke Test
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  docker:
+    name: Docker Build and Smoke Test
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build Docker image
+        run: docker build -t noa-fine-jewelry:ci .
+
+      - name: Start test container
+        run: |
+          docker run -d \
+            --name noa-smoke \
+            -p 3000:3000 \
+            -e DATABASE_URL=postgresql://test:test@127.0.0.1:5432/test \
+            noa-fine-jewelry:ci
+
+
+      - name: Test the running application
+        run: |
+          echo "Waiting for Express to start..."
+
+          ready=0
+
+          for attempt in {1..20}; do
+            if curl --fail --silent --show-error \
+              http://127.0.0.1:3000/api/health; then
+              ready=1
+              break
+            fi
+
+            echo "Attempt $attempt: application not ready"
+            sleep 2
+          done
+
+          if [ "$ready" -ne 1 ]; then
+            echo "Application did not become ready."
+            docker ps -a
+            docker inspect noa-smoke --format \
+              'Status={{.State.Status}} ExitCode={{.State.ExitCode}}'
+            docker logs noa-smoke
+            exit 1
+          fi
+
+          echo "Health endpoint passed!"
+
+          curl --fail --silent --show-error \
+            http://127.0.0.1:3000/ \
+            | grep -q 'id="root"'
+
+          echo "Docker smoke tests passed!"
+
+
+      - name: Show logs and clean up
+        if: always()
+        run: |
+          docker logs noa-smoke || true
+          docker rm -f noa-smoke || true

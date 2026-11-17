@@ -43,7 +43,7 @@ export default function ProductDetails() {
         setSelectedImageIndex(0);
 
         const response = await fetch(
-          "http://localhost:3000/api/products",
+          "/api/products",
           { signal: controller.signal }
         );
 
