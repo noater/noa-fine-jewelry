@@ -263,6 +263,15 @@ export function createAdminRouter(database) {
             category: product.category.trim(),
             image: product.image.trim(),
             description: product.description.trim(),
+
+            // Also register the primary photograph in the gallery.
+            images: {
+              create: {
+                imagePath: product.image.trim(),
+                altText: product.name.trim(),
+                sortOrder: 0,
+              },
+            },
           },
         });
 
@@ -375,6 +384,389 @@ export function createAdminRouter(database) {
 
         return res.status(500).json({
           error: "Could not update product",
+        });
+      }
+    },
+  );
+
+  // Add an uploaded photograph to a product gallery.
+  router.post(
+    "/products/:id/images",
+    requireAdmin,
+    requireJsonRequest,
+    async (req, res) => {
+      const idText = req.params.id;
+      const id = Number(idText);
+
+      if (
+        !/^[1-9]\d*$/.test(idText) ||
+        !Number.isSafeInteger(id) ||
+        id > 2147483647
+      ) {
+        return res.status(400).json({
+          error: "Invalid product ID",
+        });
+      }
+
+      // Reject requests from untrusted browser origins.
+      const origin = req.get("origin");
+      const frontendOrigin =
+        process.env.FRONTEND_URL || "http://localhost:5173";
+      const serverOrigin = `${req.protocol}://${req.get("host")}`;
+
+      if (origin && origin !== frontendOrigin && origin !== serverOrigin) {
+        return res.status(403).json({
+          error: "Request origin not allowed",
+        });
+      }
+
+      const body = req.body;
+      const imageUrl = body?.imageUrl;
+      const altText = body?.altText;
+
+      // Accept only images hosted in our Cloudinary account.
+      let parsedUrl;
+
+      try {
+        parsedUrl = new URL(imageUrl);
+      } catch {
+        return res.status(400).json({
+          error: "Invalid image URL",
+        });
+      }
+
+      const cloudName = process.env.CLOUDINARY_CLOUD_NAME;
+
+      if (
+        typeof imageUrl !== "string" ||
+        imageUrl.length > 500 ||
+        parsedUrl.protocol !== "https:" ||
+        parsedUrl.hostname !== "res.cloudinary.com" ||
+        !cloudName ||
+        !parsedUrl.pathname.startsWith(`/${cloudName}/image/upload/`)
+      ) {
+        return res.status(400).json({
+          error: "Invalid Cloudinary image URL",
+        });
+      }
+
+      if (
+        altText !== undefined &&
+        (typeof altText !== "string" || altText.trim().length > 160)
+      ) {
+        return res.status(400).json({
+          error: "Invalid image description",
+        });
+      }
+
+      try {
+        const product = await database.product.findUnique({
+          where: { id },
+          include: {
+            images: {
+              orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
+            },
+          },
+        });
+
+        if (!product) {
+          return res.status(404).json({
+            error: "Product not found",
+          });
+        }
+
+        const existingImages = product.images;
+
+        // The legacy primary image also counts toward the limit.
+        const totalImages = Math.max(existingImages.length, 1);
+
+        if (totalImages >= 10) {
+          return res.status(400).json({
+            error: "Maximum 10 photographs per product",
+          });
+        }
+
+        if (
+          imageUrl === product.image ||
+          existingImages.some((image) => image.imagePath === imageUrl)
+        ) {
+          return res.status(409).json({
+            error: "Photograph already belongs to product",
+          });
+        }
+
+        // Preserve the original primary image for products
+        // created before gallery management was introduced.
+        const newImages = [];
+
+        if (existingImages.length === 0) {
+          newImages.push({
+            imagePath: product.image,
+            altText: product.name,
+            sortOrder: 0,
+          });
+        }
+
+        const nextOrder =
+          existingImages.length === 0
+            ? 1
+            : Math.max(...existingImages.map((image) => image.sortOrder)) + 1;
+
+        newImages.push({
+          imagePath: imageUrl,
+          altText: altText?.trim() || product.name,
+          sortOrder: nextOrder,
+        });
+
+        const updatedProduct = await database.product.update({
+          where: { id },
+          data: {
+            images: {
+              create: newImages,
+            },
+          },
+          include: {
+            images: {
+              orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
+            },
+          },
+        });
+
+        return res.status(201).json(updatedProduct);
+      } catch (error) {
+        logServerError("POST /api/admin/products images failed", error);
+
+        return res.status(500).json({
+          error: "Could not add product photograph",
+        });
+      }
+    },
+  );
+
+  // Reorder gallery photographs.
+  // The first photograph becomes the primary product image.
+  router.put(
+    "/products/:id/images/order",
+    requireAdmin,
+    requireJsonRequest,
+    async (req, res) => {
+      const idText = req.params.id;
+      const id = Number(idText);
+
+      if (
+        !/^[1-9]\d*$/.test(idText) ||
+        !Number.isSafeInteger(id) ||
+        id > 2147483647
+      ) {
+        return res.status(400).json({
+          error: "Invalid product ID",
+        });
+      }
+
+      // Reject requests from unexpected browser origins.
+      const origin = req.get("origin");
+      const frontendOrigin =
+        process.env.FRONTEND_URL || "http://localhost:5173";
+      const serverOrigin = `${req.protocol}://${req.get("host")}`;
+
+      if (origin && origin !== frontendOrigin && origin !== serverOrigin) {
+        return res.status(403).json({
+          error: "Request origin not allowed",
+        });
+      }
+
+      const body = req.body;
+      const imageIds = body?.imageIds;
+
+      if (
+        !body ||
+        typeof body !== "object" ||
+        Array.isArray(body) ||
+        Object.keys(body).length !== 1 ||
+        !Array.isArray(imageIds) ||
+        imageIds.length < 1 ||
+        imageIds.length > 10 ||
+        !imageIds.every(
+          (imageId) =>
+            Number.isSafeInteger(imageId) &&
+            imageId > 0 &&
+            imageId <= 2147483647,
+        ) ||
+        new Set(imageIds).size !== imageIds.length
+      ) {
+        return res.status(400).json({
+          error: "Invalid photograph order",
+        });
+      }
+
+      try {
+        const product = await database.product.findUnique({
+          where: { id },
+          include: {
+            images: true,
+          },
+        });
+
+        if (!product) {
+          return res.status(404).json({
+            error: "Product not found",
+          });
+        }
+
+        const existingImages = product.images;
+        const imagesById = new Map(
+          existingImages.map((image) => [image.id, image]),
+        );
+
+        // The request must contain every existing photograph
+        // exactly once, with no photographs from other products.
+        if (
+          imageIds.length !== existingImages.length ||
+          !imageIds.every((imageId) => imagesById.has(imageId))
+        ) {
+          return res.status(400).json({
+            error: "Photograph list does not match product",
+          });
+        }
+
+        const primaryImage = imagesById.get(imageIds[0]);
+
+        // Prisma nested writes update the photograph order
+        // and the primary image in one database operation.
+        const updatedProduct = await database.product.update({
+          where: { id },
+          data: {
+            image: primaryImage.imagePath,
+            images: {
+              update: imageIds.map((imageId, index) => ({
+                where: { id: imageId },
+                data: { sortOrder: index },
+              })),
+            },
+          },
+          include: {
+            images: {
+              orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
+            },
+          },
+        });
+
+        return res.json(updatedProduct);
+      } catch (error) {
+        logServerError("PUT /api/admin/products images order failed", error);
+
+        return res.status(500).json({
+          error: "Could not reorder photographs",
+        });
+      }
+    },
+  );
+
+  // Remove one photograph from a product gallery.
+  router.delete(
+    "/products/:id/images/:imageId",
+    requireAdmin,
+    async (req, res) => {
+      const idText = req.params.id;
+      const imageIdText = req.params.imageId;
+
+      const validId = (value) =>
+        /^[1-9]\d*$/.test(value) &&
+        Number.isSafeInteger(Number(value)) &&
+        Number(value) <= 2147483647;
+
+      if (!validId(idText) || !validId(imageIdText)) {
+        return res.status(400).json({
+          error: "Invalid product or photograph ID",
+        });
+      }
+
+      const id = Number(idText);
+      const imageId = Number(imageIdText);
+
+      // Reject requests from unexpected browser origins.
+      const origin = req.get("origin");
+      const frontendOrigin =
+        process.env.FRONTEND_URL || "http://localhost:5173";
+      const serverOrigin = `${req.protocol}://${req.get("host")}`;
+
+      if (origin && origin !== frontendOrigin && origin !== serverOrigin) {
+        return res.status(403).json({
+          error: "Request origin not allowed",
+        });
+      }
+
+      try {
+        const product = await database.product.findUnique({
+          where: { id },
+          include: {
+            images: {
+              orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
+            },
+          },
+        });
+
+        if (!product) {
+          return res.status(404).json({
+            error: "Product not found",
+          });
+        }
+
+        const imageToRemove = product.images.find(
+          (image) => image.id === imageId,
+        );
+
+        if (!imageToRemove) {
+          return res.status(404).json({
+            error: "Photograph not found in this product",
+          });
+        }
+
+        // Keep at least one photograph for every product.
+        if (product.images.length <= 1) {
+          return res.status(400).json({
+            error: "A product must have at least one photograph",
+          });
+        }
+
+        const remainingImages = product.images.filter(
+          (image) => image.id !== imageId,
+        );
+
+        // The first remaining photograph becomes primary.
+        const primaryImage = remainingImages[0];
+
+        const updatedProduct = await database.product.update({
+          where: { id },
+          data: {
+            image: primaryImage.imagePath,
+            images: {
+              delete: { id: imageId },
+              update: remainingImages.map((image, index) => ({
+                where: { id: image.id },
+                data: { sortOrder: index },
+              })),
+            },
+          },
+          include: {
+            images: {
+              orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
+            },
+          },
+        });
+
+        return res.json(updatedProduct);
+      } catch (error) {
+        if (error.code === "P2025") {
+          return res.status(404).json({
+            error: "Product or photograph not found",
+          });
+        }
+
+        logServerError("DELETE /api/admin/products image failed", error);
+
+        return res.status(500).json({
+          error: "Could not remove photograph",
         });
       }
     },

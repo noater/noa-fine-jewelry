@@ -524,3 +524,411 @@ test("Image upload rejects fake image files", async () => {
 
   assert.equal(result.error, "Invalid image file");
 });
+
+test("Unauthenticated users cannot add gallery images", async () => {
+  const response = await fetch(
+    `${baseUrl}/api/admin/products/101/images`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        imageUrl: "https://example.com/photo.jpg",
+      }),
+    }
+  );
+
+  assert.equal(response.status, 401);
+});
+
+test("Gallery endpoint rejects invalid product IDs", async () => {
+  const cookie = await getAdminCookie();
+
+  const response = await fetch(
+    `${baseUrl}/api/admin/products/invalid/images`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Cookie: cookie,
+      },
+      body: JSON.stringify({
+        imageUrl: "https://example.com/photo.jpg",
+      }),
+    }
+  );
+
+  assert.equal(response.status, 400);
+});
+
+test("Gallery endpoint rejects external image URLs", async () => {
+  const cookie = await getAdminCookie();
+
+  const response = await fetch(
+    `${baseUrl}/api/admin/products/101/images`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Cookie: cookie,
+      },
+      body: JSON.stringify({
+        imageUrl: "https://untrusted.example/photo.jpg",
+      }),
+    }
+  );
+
+  assert.equal(response.status, 400);
+});
+
+test("Administrator can add a photograph to a product gallery", async () => {
+  const previousCloudName = process.env.CLOUDINARY_CLOUD_NAME;
+  process.env.CLOUDINARY_CLOUD_NAME = "test-cloud";
+
+  const photoUrl =
+    "https://res.cloudinary.com/test-cloud/image/upload/v123456/ring.jpg";
+
+  let savedImageData = null;
+
+  const mockDatabase = {
+    user: {
+      async findUnique({ where }) {
+        return (
+          users.find((user) => user.id === where.id) ?? null
+        );
+      },
+    },
+
+    product: {
+      async findUnique({ where }) {
+        if (where.id !== 101) return null;
+
+        return {
+          id: 101,
+          name: "Test Gold Ring",
+          image: "/images/original-ring.jpg",
+          images: [],
+        };
+      },
+
+      async update({ where, data }) {
+        savedImageData = data.images.create;
+
+        return {
+          id: where.id,
+          name: "Test Gold Ring",
+          image: "/images/original-ring.jpg",
+          images: savedImageData.map((image, index) => ({
+            id: index + 1,
+            productId: where.id,
+            ...image,
+          })),
+        };
+      },
+    },
+  };
+
+  const galleryServer = createApp(mockDatabase).listen(
+    0,
+    "127.0.0.1"
+  );
+
+  try {
+    await once(galleryServer, "listening");
+
+    const cookie = await getAdminCookie();
+
+    const url =
+      `http://127.0.0.1:${galleryServer.address().port}` +
+      "/api/admin/products/101/images";
+
+    const response = await fetch(url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Cookie: cookie,
+      },
+      body: JSON.stringify({
+        imageUrl: photoUrl,
+        altText: "Gold ring side view",
+      }),
+    });
+
+    assert.equal(response.status, 201);
+
+    const product = await response.json();
+
+    // The original primary image must be preserved.
+    assert.equal(product.images.length, 2);
+    assert.equal(
+      product.images[0].imagePath,
+      "/images/original-ring.jpg"
+    );
+
+    // The new photograph must appear second.
+    assert.equal(product.images[1].imagePath, photoUrl);
+    assert.equal(product.images[1].sortOrder, 1);
+    assert.equal(
+      product.images[1].altText,
+      "Gold ring side view"
+    );
+
+    assert.equal(savedImageData.length, 2);
+  } finally {
+    await new Promise((resolve) =>
+      galleryServer.close(resolve)
+    );
+
+    if (previousCloudName === undefined) {
+      delete process.env.CLOUDINARY_CLOUD_NAME;
+    } else {
+      process.env.CLOUDINARY_CLOUD_NAME = previousCloudName;
+    }
+  }
+});
+
+test("Administrator can reorder photographs and change the primary image", async () => {
+  const originalImages = [
+    {
+      id: 21,
+      productId: 101,
+      imagePath: "/images/ring-front.jpg",
+      altText: "Front",
+      sortOrder: 0,
+    },
+    {
+      id: 22,
+      productId: 101,
+      imagePath: "/images/ring-side.jpg",
+      altText: "Side",
+      sortOrder: 1,
+    },
+  ];
+
+  let savedData = null;
+
+  const mockDatabase = {
+    user: {
+      async findUnique({ where }) {
+        return users.find((user) => user.id === where.id) ?? null;
+      },
+    },
+    product: {
+      async findUnique({ where }) {
+        if (where.id !== 101) return null;
+
+        return {
+          id: 101,
+          name: "Test Gold Ring",
+          image: "/images/ring-front.jpg",
+          images: originalImages,
+        };
+      },
+
+      async update({ where, data }) {
+        savedData = data;
+
+        const reorderedImages = originalImages
+          .map((image) => {
+            const change = data.images.update.find(
+              (item) => item.where.id === image.id
+            );
+
+            return {
+              ...image,
+              sortOrder: change.data.sortOrder,
+            };
+          })
+          .sort((a, b) => a.sortOrder - b.sortOrder);
+
+        return {
+          id: where.id,
+          name: "Test Gold Ring",
+          image: data.image,
+          images: reorderedImages,
+        };
+      },
+    },
+  };
+
+  const galleryServer = createApp(mockDatabase).listen(
+    0,
+    "127.0.0.1"
+  );
+
+  try {
+    await once(galleryServer, "listening");
+
+    const cookie = await getAdminCookie();
+    const url =
+      `http://127.0.0.1:${galleryServer.address().port}` +
+      "/api/admin/products/101/images/order";
+
+    // Put the side photograph first.
+    const response = await fetch(url, {
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        Cookie: cookie,
+      },
+      body: JSON.stringify({
+        imageIds: [22, 21],
+      }),
+    });
+
+    assert.equal(response.status, 200);
+
+    const product = await response.json();
+
+    // The side photograph is now the primary image.
+    assert.equal(
+      product.image,
+      "/images/ring-side.jpg"
+    );
+
+    // The gallery has the new display order.
+    assert.equal(product.images[0].id, 22);
+    assert.equal(product.images[0].sortOrder, 0);
+    assert.equal(product.images[1].id, 21);
+    assert.equal(product.images[1].sortOrder, 1);
+
+    // Confirm the expected update reached the mock database.
+    assert.equal(
+      savedData.image,
+      "/images/ring-side.jpg"
+    );
+    assert.equal(savedData.images.update.length, 2);
+  } finally {
+    await new Promise((resolve) =>
+      galleryServer.close(resolve)
+    );
+  }
+});
+
+test("Administrator can remove a gallery photograph but not the last one", async () => {
+  const product = {
+    id: 101,
+    name: "Test Gold Ring",
+    image: "/images/ring-front.jpg",
+    images: [
+      {
+        id: 21,
+        productId: 101,
+        imagePath: "/images/ring-front.jpg",
+        altText: "Front view",
+        sortOrder: 0,
+      },
+      {
+        id: 22,
+        productId: 101,
+        imagePath: "/images/ring-side.jpg",
+        altText: "Side view",
+        sortOrder: 1,
+      },
+    ],
+  };
+
+  let savedUpdate = null;
+
+  const mockDatabase = {
+    user: {
+      async findUnique({ where }) {
+        return users.find((user) => user.id === where.id) ?? null;
+      },
+    },
+
+    product: {
+      async findUnique({ where }) {
+        if (where.id !== 101) return null;
+
+        return {
+          ...product,
+          images: [...product.images],
+        };
+      },
+
+      async update({ where, data }) {
+        savedUpdate = data;
+
+        product.images = product.images
+          .filter(
+            (image) => image.id !== data.images.delete.id
+          )
+          .map((image) => {
+            const change = data.images.update.find(
+              (item) => item.where.id === image.id
+            );
+
+            return {
+              ...image,
+              sortOrder: change.data.sortOrder,
+            };
+          })
+          .sort((a, b) => a.sortOrder - b.sortOrder);
+
+        product.image = data.image;
+
+        return {
+          ...product,
+          images: [...product.images],
+        };
+      },
+    },
+  };
+
+  const galleryServer = createApp(mockDatabase).listen(
+    0,
+    "127.0.0.1"
+  );
+
+  try {
+    await once(galleryServer, "listening");
+
+    const cookie = await getAdminCookie();
+
+    const base =
+      `http://127.0.0.1:${galleryServer.address().port}` +
+      "/api/admin/products/101/images";
+
+    // Remove the original primary photograph.
+    const response = await fetch(`${base}/21`, {
+      method: "DELETE",
+      headers: {
+        Cookie: cookie,
+      },
+    });
+
+    assert.equal(response.status, 200);
+
+    const updatedProduct = await response.json();
+
+    // The side photograph becomes primary.
+    assert.equal(
+      updatedProduct.image,
+      "/images/ring-side.jpg"
+    );
+
+    assert.equal(updatedProduct.images.length, 1);
+    assert.equal(updatedProduct.images[0].id, 22);
+    assert.equal(updatedProduct.images[0].sortOrder, 0);
+    assert.equal(savedUpdate.images.delete.id, 21);
+
+    // Now try to remove the last remaining photograph.
+    const lastImageResponse = await fetch(`${base}/22`, {
+      method: "DELETE",
+      headers: {
+        Cookie: cookie,
+      },
+    });
+
+    // The server must protect the final photograph.
+    assert.equal(lastImageResponse.status, 400);
+    assert.equal(product.images.length, 1);
+    assert.equal(product.images[0].id, 22);
+  } finally {
+    await new Promise((resolve) =>
+      galleryServer.close(resolve)
+    );
+  }
+});
