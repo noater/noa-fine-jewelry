@@ -20,6 +20,7 @@ model Product {
   category     String
   image        String
   description  String
+  deletedAt DateTime?
 
   orderItems OrderItem[]
   images ProductImage[]
@@ -47,17 +48,27 @@ enum OrderStatus {
   CANCELLED
 }
 
+
 model Order {
-  id            Int         @id @default(autoincrement())
-  userId        Int?
-  user          User?       @relation(fields: [userId], references: [id], onDelete: SetNull)
-  customerName  String
-  customerEmail String
-  status        OrderStatus @default(NEW)
-  totalAmount   Int
-  currency      String
-  createdAt     DateTime    @default(now())
-  items         OrderItem[]
+  id                 Int         @id @default(autoincrement())
+  userId             Int?
+  user               User?       @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  customerName       String
+  customerEmail      String
+
+  shippingAddress    String?
+  shippingCity       String?
+  shippingRegion     String?
+  shippingPostalCode String?
+  shippingCountry    String?
+
+  status             OrderStatus @default(NEW)
+  totalAmount        Int
+  currency           String
+  createdAt          DateTime    @default(now())
+
+  items              OrderItem[]
 }
 
 model OrderItem {
