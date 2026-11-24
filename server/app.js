@@ -3,6 +3,7 @@ import cors from "cors";
 import cookieParser from "cookie-parser";
 import { requestLogger, logServerError } from "./logger.js";
 import { createAdminRouter } from "./adminAuth.js";
+import { createOrdersRouter } from "./orders.js";
 
 // Create an Express application using the supplied database.
 export function createApp(database) {
@@ -25,6 +26,8 @@ export function createApp(database) {
 
   // Admin authentication routes.
   app.use("/api/admin", createAdminRouter(database));
+  // Guest checkout routes.
+  app.use("/api/orders", createOrdersRouter(database));
 
   // Health endpoint.
   app.get("/api/health", (req, res) => {
