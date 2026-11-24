@@ -5,6 +5,49 @@ import { logServerError } from "./logger.js";
 import { rateLimit } from "express-rate-limit";
 import { receiveJewelryImage, uploadJewelryImage } from "./imageUpload.js";
 
+function isAllowedProductImage(value) {
+  if (
+    typeof value !== "string" ||
+    value.trim().length === 0 ||
+    value.length > 500
+  ) {
+    return false;
+  }
+
+  const image = value.trim();
+
+  // Allow existing images in our public/images folder.
+  if (
+    /^\/images\/[a-zA-Z0-9/_.%-]+$/.test(image) &&
+    !image.includes("..") &&
+    !image.includes("//") &&
+    !/%2e|%2f|%5c/i.test(image)
+  ) {
+    return true;
+  }
+
+  // Allow secure images from our own Cloudinary account.
+  const cloudName = process.env.CLOUDINARY_CLOUD_NAME;
+
+  if (!cloudName) return false;
+
+  try {
+    const url = new URL(image);
+
+    return (
+      url.protocol === "https:" &&
+      url.hostname === "res.cloudinary.com" &&
+      !url.username &&
+      !url.password &&
+      !url.search &&
+      !url.hash &&
+      url.pathname.startsWith(`/${cloudName}/image/upload/`)
+    );
+  } catch {
+    return false;
+  }
+}
+
 const COOKIE_NAME = "admin_session";
 const SESSION_DURATION_MS = 60 * 60 * 1000;
 
@@ -246,7 +289,7 @@ export function createAdminRouter(database) {
         product.price > 100000000 ||
         typeof product.requiresSize !== "boolean" ||
         !validText(product.category, 80) ||
-        !validText(product.image, 500) ||
+        !isAllowedProductImage(product.image) ||
         !validText(product.description, 5000)
       ) {
         return res.status(400).json({
@@ -351,7 +394,7 @@ export function createAdminRouter(database) {
         product.price > 100000000 ||
         typeof product.requiresSize !== "boolean" ||
         !validText(product.category, 80) ||
-        !validText(product.image, 500) ||
+        !isAllowedProductImage(product.image) ||
         !validText(product.description, 5000)
       ) {
         return res.status(400).json({
@@ -367,7 +410,6 @@ export function createAdminRouter(database) {
             price: product.price,
             requiresSize: product.requiresSize,
             category: product.category.trim(),
-            image: product.image.trim(),
             description: product.description.trim(),
           },
         });

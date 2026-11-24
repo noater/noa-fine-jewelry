@@ -70,6 +70,7 @@ before(async () => {
 
         return {
           id: where.id,
+          image: "/images/test-gold-ring.jpg",
           ...data,
         };
       },
@@ -317,6 +318,8 @@ test("Updating a missing product returns 404", async () => {
 test("Administrator can update an existing product", async () => {
   const cookie = await getAdminCookie();
 
+  const attemptedImage = "/images/different-ring.jpg";
+
   const response = await fetch(`${baseUrl}/api/admin/products/101`, {
     method: "PUT",
     headers: {
@@ -327,6 +330,7 @@ test("Administrator can update an existing product", async () => {
       ...validProduct,
       name: "Updated Gold Pendant",
       price: 475,
+      image: attemptedImage,
     }),
   });
 
@@ -337,7 +341,12 @@ test("Administrator can update an existing product", async () => {
   assert.equal(updatedProduct.id, 101);
   assert.equal(updatedProduct.name, "Updated Gold Pendant");
   assert.equal(updatedProduct.price, 475);
+
+  // Ordinary product editing must not change the primary image.
+  assert.equal(typeof updatedProduct.image, "string");
+  assert.notEqual(updatedProduct.image, attemptedImage);
 });
+
 test("Admin login blocks excessive failed attempts", async () => {
   // Create a separate application with its own rate limiter.
   const testDatabase = {
@@ -526,18 +535,15 @@ test("Image upload rejects fake image files", async () => {
 });
 
 test("Unauthenticated users cannot add gallery images", async () => {
-  const response = await fetch(
-    `${baseUrl}/api/admin/products/101/images`,
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        imageUrl: "https://example.com/photo.jpg",
-      }),
-    }
-  );
+  const response = await fetch(`${baseUrl}/api/admin/products/101/images`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      imageUrl: "https://example.com/photo.jpg",
+    }),
+  });
 
   assert.equal(response.status, 401);
 });
@@ -545,19 +551,16 @@ test("Unauthenticated users cannot add gallery images", async () => {
 test("Gallery endpoint rejects invalid product IDs", async () => {
   const cookie = await getAdminCookie();
 
-  const response = await fetch(
-    `${baseUrl}/api/admin/products/invalid/images`,
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Cookie: cookie,
-      },
-      body: JSON.stringify({
-        imageUrl: "https://example.com/photo.jpg",
-      }),
-    }
-  );
+  const response = await fetch(`${baseUrl}/api/admin/products/invalid/images`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Cookie: cookie,
+    },
+    body: JSON.stringify({
+      imageUrl: "https://example.com/photo.jpg",
+    }),
+  });
 
   assert.equal(response.status, 400);
 });
@@ -565,19 +568,16 @@ test("Gallery endpoint rejects invalid product IDs", async () => {
 test("Gallery endpoint rejects external image URLs", async () => {
   const cookie = await getAdminCookie();
 
-  const response = await fetch(
-    `${baseUrl}/api/admin/products/101/images`,
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Cookie: cookie,
-      },
-      body: JSON.stringify({
-        imageUrl: "https://untrusted.example/photo.jpg",
-      }),
-    }
-  );
+  const response = await fetch(`${baseUrl}/api/admin/products/101/images`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Cookie: cookie,
+    },
+    body: JSON.stringify({
+      imageUrl: "https://untrusted.example/photo.jpg",
+    }),
+  });
 
   assert.equal(response.status, 400);
 });
@@ -594,9 +594,7 @@ test("Administrator can add a photograph to a product gallery", async () => {
   const mockDatabase = {
     user: {
       async findUnique({ where }) {
-        return (
-          users.find((user) => user.id === where.id) ?? null
-        );
+        return users.find((user) => user.id === where.id) ?? null;
       },
     },
 
@@ -629,10 +627,7 @@ test("Administrator can add a photograph to a product gallery", async () => {
     },
   };
 
-  const galleryServer = createApp(mockDatabase).listen(
-    0,
-    "127.0.0.1"
-  );
+  const galleryServer = createApp(mockDatabase).listen(0, "127.0.0.1");
 
   try {
     await once(galleryServer, "listening");
@@ -661,24 +656,16 @@ test("Administrator can add a photograph to a product gallery", async () => {
 
     // The original primary image must be preserved.
     assert.equal(product.images.length, 2);
-    assert.equal(
-      product.images[0].imagePath,
-      "/images/original-ring.jpg"
-    );
+    assert.equal(product.images[0].imagePath, "/images/original-ring.jpg");
 
     // The new photograph must appear second.
     assert.equal(product.images[1].imagePath, photoUrl);
     assert.equal(product.images[1].sortOrder, 1);
-    assert.equal(
-      product.images[1].altText,
-      "Gold ring side view"
-    );
+    assert.equal(product.images[1].altText, "Gold ring side view");
 
     assert.equal(savedImageData.length, 2);
   } finally {
-    await new Promise((resolve) =>
-      galleryServer.close(resolve)
-    );
+    await new Promise((resolve) => galleryServer.close(resolve));
 
     if (previousCloudName === undefined) {
       delete process.env.CLOUDINARY_CLOUD_NAME;
@@ -732,7 +719,7 @@ test("Administrator can reorder photographs and change the primary image", async
         const reorderedImages = originalImages
           .map((image) => {
             const change = data.images.update.find(
-              (item) => item.where.id === image.id
+              (item) => item.where.id === image.id,
             );
 
             return {
@@ -752,10 +739,7 @@ test("Administrator can reorder photographs and change the primary image", async
     },
   };
 
-  const galleryServer = createApp(mockDatabase).listen(
-    0,
-    "127.0.0.1"
-  );
+  const galleryServer = createApp(mockDatabase).listen(0, "127.0.0.1");
 
   try {
     await once(galleryServer, "listening");
@@ -782,10 +766,7 @@ test("Administrator can reorder photographs and change the primary image", async
     const product = await response.json();
 
     // The side photograph is now the primary image.
-    assert.equal(
-      product.image,
-      "/images/ring-side.jpg"
-    );
+    assert.equal(product.image, "/images/ring-side.jpg");
 
     // The gallery has the new display order.
     assert.equal(product.images[0].id, 22);
@@ -794,15 +775,10 @@ test("Administrator can reorder photographs and change the primary image", async
     assert.equal(product.images[1].sortOrder, 1);
 
     // Confirm the expected update reached the mock database.
-    assert.equal(
-      savedData.image,
-      "/images/ring-side.jpg"
-    );
+    assert.equal(savedData.image, "/images/ring-side.jpg");
     assert.equal(savedData.images.update.length, 2);
   } finally {
-    await new Promise((resolve) =>
-      galleryServer.close(resolve)
-    );
+    await new Promise((resolve) => galleryServer.close(resolve));
   }
 });
 
@@ -852,12 +828,10 @@ test("Administrator can remove a gallery photograph but not the last one", async
         savedUpdate = data;
 
         product.images = product.images
-          .filter(
-            (image) => image.id !== data.images.delete.id
-          )
+          .filter((image) => image.id !== data.images.delete.id)
           .map((image) => {
             const change = data.images.update.find(
-              (item) => item.where.id === image.id
+              (item) => item.where.id === image.id,
             );
 
             return {
@@ -877,10 +851,7 @@ test("Administrator can remove a gallery photograph but not the last one", async
     },
   };
 
-  const galleryServer = createApp(mockDatabase).listen(
-    0,
-    "127.0.0.1"
-  );
+  const galleryServer = createApp(mockDatabase).listen(0, "127.0.0.1");
 
   try {
     await once(galleryServer, "listening");
@@ -904,10 +875,7 @@ test("Administrator can remove a gallery photograph but not the last one", async
     const updatedProduct = await response.json();
 
     // The side photograph becomes primary.
-    assert.equal(
-      updatedProduct.image,
-      "/images/ring-side.jpg"
-    );
+    assert.equal(updatedProduct.image, "/images/ring-side.jpg");
 
     assert.equal(updatedProduct.images.length, 1);
     assert.equal(updatedProduct.images[0].id, 22);
@@ -927,8 +895,28 @@ test("Administrator can remove a gallery photograph but not the last one", async
     assert.equal(product.images.length, 1);
     assert.equal(product.images[0].id, 22);
   } finally {
-    await new Promise((resolve) =>
-      galleryServer.close(resolve)
-    );
+    await new Promise((resolve) => galleryServer.close(resolve));
   }
+});
+
+test("Admin product creation rejects external image URLs", async () => {
+  const cookie = await getAdminCookie();
+
+  const response = await fetch(`${baseUrl}/api/admin/products`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Cookie: cookie,
+    },
+    body: JSON.stringify({
+      name: "External Image Test",
+      price: 200,
+      requiresSize: false,
+      category: "Rings",
+      image: "https://untrusted.example/photo.jpg",
+      description: "Product with an untrusted image.",
+    }),
+  });
+
+  assert.equal(response.status, 400);
 });
