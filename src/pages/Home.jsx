@@ -1,3 +1,4 @@
+
 import { useState, useEffect } from "react";
 import ProductCard from "../components/ProductCard";
 import banner from "../assets/banner-spring.jpg";
@@ -17,61 +18,111 @@ export default function Home() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
+  useEffect(() => {
+    let currentController = null;
 
-useEffect(() => {
-  const controller = new AbortController();
+    async function loadProducts() {
+      // Cancel an older request if a new refresh starts.
+      currentController?.abort();
 
-  async function loadProducts() {
-    try {
-      setLoading(true);
-      setError("");
+      const controller = new AbortController();
+      currentController = controller;
 
-      const response = await fetch(
-        "/api/products",
-        { signal: controller.signal }
-      );
+      try {
+        const response = await fetch("/api/products", {
+          signal: controller.signal,
+          cache: "no-store",
+        });
 
-      if (!response.ok) {
-        throw new Error("Failed to fetch products");
-      }
+        if (!response.ok) {
+          throw new Error("Failed to fetch products");
+        }
 
-      const data = await response.json();
-      setProducts(data);
-    } catch (error) {
-      if (error.name !== "AbortError") {
-        console.error("Error loading products:", error);
-        setError("Unable to load jewelry products. Please try again later.");
-      }
-    } finally {
-      if (!controller.signal.aborted) {
-        setLoading(false);
+        const data = await response.json();
+
+        if (!controller.signal.aborted) {
+          setProducts(data);
+          setError("");
+        }
+      } catch (err) {
+        if (!controller.signal.aborted) {
+          console.error("Error loading products:", err);
+          setError(
+            "Unable to update jewelry products. Please try again later."
+          );
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
       }
     }
-  }
 
-  loadProducts();
+    // Initial product loading.
+    loadProducts();
 
-  return () => controller.abort();
-}, []);
+    // Refresh when the customer returns to the browser tab.
+    function handleVisibilityChange() {
+      if (document.visibilityState === "visible") {
+        loadProducts();
+      }
+    }
 
- const filteredProducts =
+    document.addEventListener(
+      "visibilitychange",
+      handleVisibilityChange
+    );
+
+    // Check for product changes every 60 seconds.
+    const refreshInterval = setInterval(() => {
+      if (document.visibilityState === "visible") {
+        loadProducts();
+      }
+    }, 60000);
+
+    // Clean up when leaving the Home page.
+    return () => {
+      clearInterval(refreshInterval);
+
+      document.removeEventListener(
+        "visibilitychange",
+        handleVisibilityChange
+      );
+
+      currentController?.abort();
+    };
+  }, []);
+
+  const filteredProducts =
     selectedCategory === "all"
       ? products
-      : products.filter((product) => product.category === selectedCategory);
+      : products.filter(
+          (product) => product.category === selectedCategory
+        );
 
   return (
     <div className="page">
       <div className="shop-banner">
-        <img src={banner} alt="Noa Fine Jewelry banner" />
+        <img
+          src={banner}
+          alt="Noa Fine Jewelry banner"
+        />
       </div>
 
       <div className="home-hero">
-        <h1 className="home-title">Welcome to Noa Fine Jewery </h1>
-        <p className="home-subtitle">Discover unique handmade gold jewelry</p>
+        <h1 className="home-title">
+          Welcome to Noa Fine Jewelry
+        </h1>
+
+        <p className="home-subtitle">
+          Discover unique handmade gold jewelry
+        </p>
       </div>
 
       <div className="container">
-        <h2 className="page-title">Jewelry Collection</h2>
+        <h2 className="page-title">
+          Jewelry Collection
+        </h2>
 
         <div className="category-filter">
           {categories.map((category) => (
@@ -82,26 +133,35 @@ useEffect(() => {
                   ? "category-btn active"
                   : "category-btn"
               }
-              onClick={() => setSelectedCategory(category.value)}
+              onClick={() =>
+                setSelectedCategory(category.value)
+              }
             >
               {category.label}
             </button>
           ))}
         </div>
 
-      
-{loading ? (
-  <p role="status">Loading jewelry collection...</p>
-) : error ? (
-  <p role="alert">{error}</p>
-) : (
-  <div className="product-grid">
-    {filteredProducts.map((product) => (
-      <ProductCard product={product} key={product.id} />
-    ))}
-  </div>
-)}
+        {loading ? (
+          <p role="status">
+            Loading jewelry collection...
+          </p>
+        ) : (
+          <>
+            {error && (
+              <p role="alert">{error}</p>
+            )}
 
+            <div className="product-grid">
+              {filteredProducts.map((product) => (
+                <ProductCard
+                  product={product}
+                  key={product.id}
+                />
+              ))}
+            </div>
+          </>
+        )}
       </div>
     </div>
   );

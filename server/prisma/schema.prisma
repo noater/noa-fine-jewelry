@@ -20,6 +20,7 @@ model Product {
   category     String
   image        String
   description  String
+  deletedAt DateTime?
 
   orderItems OrderItem[]
   images ProductImage[]
