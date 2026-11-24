@@ -16,7 +16,7 @@ before(async () => {
   process.env.ADMIN_JWT_SECRET =
     "test-only-secret-for-admin-authentication-123456";
 
-  const passwordHash = await bcrypt.hash(testPassword, 4);
+  const passwordHash = await bcrypt.hash(testPassword, 12);
 
   users = [
     {

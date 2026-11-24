@@ -5,6 +5,9 @@ import { logServerError } from "./logger.js";
 import { rateLimit } from "express-rate-limit";
 import { receiveJewelryImage, uploadJewelryImage } from "./imageUpload.js";
 
+const DUMMY_ADMIN_PASSWORD_HASH =
+  "$2b$12$05ddr8RMyaYhAmfrSLODmOW0HEoO220Q36/XeG.HBn0lyrzAlbYgG";
+
 function isAllowedProductImage(value) {
   if (
     typeof value !== "string" ||
@@ -118,9 +121,15 @@ export function createAdminRouter(database) {
         where: { email: email.trim().toLowerCase() },
       });
 
-      const validPassword =
-        admin?.role === "ADMIN" &&
-        (await bcrypt.compare(password, admin.passwordHash));
+      const isAdmin = admin?.role === "ADMIN";
+
+      const hashToCompare = isAdmin
+        ? admin.passwordHash
+        : DUMMY_ADMIN_PASSWORD_HASH;
+
+      const passwordMatches = await bcrypt.compare(password, hashToCompare);
+
+      const validPassword = isAdmin && passwordMatches;
 
       if (!validPassword) {
         return res.status(401).json({
