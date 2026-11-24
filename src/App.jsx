@@ -9,6 +9,7 @@ import Navbar from "./components/Navbar";
 import AuthProvider from "./context/AuthContext";
 import CartProvider from "./context/CartContext";
 import "./App.css";
+import Admin from "./pages/Admin";
 
 function App() {
   return (
@@ -28,6 +29,7 @@ function App() {
               element={<OrderConfirmation />}
             />
             <Route path="*" element={<h1>Page not found</h1>} />
+            <Route path="/admin" element={<Admin />} />
           </Routes>
         </div>
       </CartProvider>

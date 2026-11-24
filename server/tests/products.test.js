@@ -1,4 +1,3 @@
-
 import test from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
@@ -20,9 +19,7 @@ async function requestProducts(findMany) {
   try {
     const port = server.address().port;
 
-    const response = await fetch(
-      `http://localhost:${port}/api/products`
-    );
+    const response = await fetch(`http://localhost:${port}/api/products`);
 
     return {
       status: response.status,
@@ -67,13 +64,11 @@ test("GET /api/products returns products with images", async () => {
 
   // Verify that products and images are retrieved in order.
   assert.deepEqual(receivedQuery, {
+    where: { deletedAt: null },
     orderBy: { id: "asc" },
     include: {
       images: {
-        orderBy: [
-          { sortOrder: "asc" },
-          { id: "asc" },
-        ],
+        orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
       },
     },
   });
