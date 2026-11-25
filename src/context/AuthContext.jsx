@@ -1,46 +1,177 @@
-import { createContext, useState, useContext} from "react";
+
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 
 export const AuthContext = createContext(null);
 
-export default function AuthProvider({children}){
-    const [user, setUser] = useState(localStorage.getItem("currentUserEmail") ? {email:localStorage.getItem("currentUserEmail")}: null);
+async function sendAuthRequest(endpoint, body) {
+  const response = await fetch(`/api/auth/${endpoint}`, {
+    method: "POST",
+    credentials: "include",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(body),
+  });
 
-    function signUp(email, password) {
-        const users = JSON.parse(localStorage.getItem("users") || "[]");
+  const data = await response.json().catch(() => ({}));
 
-        if(users.find(u=>u.email===email)){
-          return { success: false, error:"Email already exist"};
-          ;
-          
-        }      
-          const newUser = {email, password};
-        users.push(newUser);
-        localStorage.setItem("users", JSON.stringify(users));
-        localStorage.setItem("currentUserEmail", email)
+  if (!response.ok) {
+    return {
+      success: false,
+      error: data.error || "Authentication failed. Please try again.",
+    };
+  }
 
-        setUser({email});
-
-        return{success: true};
-
-    }
-     function login(email, password) {
-        const users = JSON.parse(localStorage.getItem("users") || "[]");
-        const user = users.find(u=>u.email===email && u.password=== password);
-        if(!user){
-            return{success:false, error: "Invalid email or password"};
-        }
-         localStorage.setItem("currentUserEmail", email);
-          setUser({email});
-         return{success: true};
-    }
-    function logout(){
-        localStorage.removeItem("currentUserEmail")
-        setUser(null);
-    }
-    return <AuthContext.Provider value={{signUp, user, logout, login}}>{children}</AuthContext.Provider>
-
+  return { success: true, data };
 }
-export function useAuth(){
-    const context = useContext(AuthContext);
-    return context;
+
+export default function AuthProvider({ children }) {
+  const [user, setUser] = useState(null);
+  const [isAuthLoading, setIsAuthLoading] = useState(true);
+  const sessionVersion = useRef(0);
+
+  // Restore an existing session when the website loads.
+  useEffect(() => {
+    const controller = new AbortController();
+    const version = ++sessionVersion.current;
+
+    async function restoreSession() {
+      try {
+        // Remove credentials saved by the previous insecure system.
+        // This does NOT remove the shopping cart.
+        localStorage.removeItem("users");
+        localStorage.removeItem("currentUserEmail");
+
+        const response = await fetch("/api/auth/me", {
+          method: "GET",
+          credentials: "include",
+          cache: "no-store",
+          signal: controller.signal,
+        });
+
+        const data = await response.json().catch(() => ({}));
+
+        if (sessionVersion.current !== version) return;
+
+        if (response.ok && data.user?.role === "CUSTOMER") {
+          setUser(data.user);
+        } else {
+          setUser(null);
+        }
+      } catch (error) {
+        if (
+          error.name !== "AbortError" &&
+          sessionVersion.current === version
+        ) {
+          setUser(null);
+        }
+      } finally {
+        if (sessionVersion.current === version) {
+          setIsAuthLoading(false);
+        }
+      }
+    }
+
+    restoreSession();
+
+    return () => {
+      controller.abort();
+      sessionVersion.current += 1;
+    };
+  }, []);
+
+  async function login(email, password) {
+    try {
+      const result = await sendAuthRequest("login", {
+        email,
+        password,
+      });
+
+      if (!result.success) return result;
+
+      sessionVersion.current += 1;
+      setUser(result.data.user);
+      setIsAuthLoading(false);
+
+      return { success: true };
+    } catch {
+      return {
+        success: false,
+        error: "Could not connect to the server. Please try again.",
+      };
+    }
+  }
+
+  async function signUp(email, password) {
+    try {
+      const result = await sendAuthRequest("register", {
+        email,
+        password,
+      });
+
+      if (!result.success) return result;
+
+      // Registration creates the account.
+      // Login then establishes the secure HttpOnly session.
+      const loginResult = await login(email, password);
+
+      if (!loginResult.success) {
+        return {
+          success: false,
+          error:
+            "Your account was created, but automatic login failed. Please log in.",
+        };
+      }
+
+      return { success: true };
+    } catch {
+      return {
+        success: false,
+        error: "Could not connect to the server. Please try again.",
+      };
+    }
+  }
+
+  async function logout() {
+    try {
+      const result = await sendAuthRequest("logout", {});
+
+      if (!result.success) return result;
+
+      sessionVersion.current += 1;
+      setUser(null);
+      setIsAuthLoading(false);
+
+      return { success: true };
+    } catch {
+      return {
+        success: false,
+        error: "Could not log out. Please try again.",
+      };
+    }
+  }
+
+  return (
+    <AuthContext.Provider
+      value={{
+        user,
+        isAuthLoading,
+        signUp,
+        login,
+        logout,
+      }}
+    >
+      {children}
+    </AuthContext.Provider>
+  );
+}
+
+export function useAuth() {
+  return useContext(AuthContext);
 }
