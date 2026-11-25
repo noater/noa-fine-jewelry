@@ -1,90 +1,170 @@
-import {  useState } from "react";
+
+import { useState } from "react";
 import { useForm } from "react-hook-form";
-import {  useAuth } from "../context/AuthContext";
-import { useNavigate } from "react-router-dom";
+import { useAuth } from "../context/AuthContext";
+import { useNavigate, useSearchParams } from "react-router-dom";
 
 export default function Auth() {
-    const [mode, setMode] = useState("signup");
-    const [error, setError] = useState(null);
-    const {signUp, login} =useAuth();
-    const navigate=useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams();
+  const mode = searchParams.get("mode") === "login" ? "login" : "signup";
+  const [error, setError] = useState(null);
 
-    const { register, handleSubmit, formState: { errors }, } = useForm();
+  const { signUp, login } = useAuth();
+  const navigate = useNavigate();
 
-    function onSubmit(data) {
-        setError(null);
-        let result;
-        if(mode==="signup"){
-        result = signUp(data.email, data.password);
-    } else{
+  const {
+    register,
+    handleSubmit,
+    reset,
+    clearErrors,
+    formState: { errors, isSubmitting },
+  } = useForm();
 
-        result = login(data.email, data.password);
-    }   
-    if(result.success){
-       navigate("/");
-    } else{
-        setError(result.error)
+  async function onSubmit(data) {
+    setError(null);
+
+    try {
+      const result =
+        mode === "signup"
+          ? await signUp(data.email, data.password)
+          : await login(data.email, data.password);
+
+      if (result.success) {
+        navigate("/");
+      } else {
+        setError(result.error || "Authentication failed. Please try again.");
+      }
+    } catch {
+      setError("Could not connect to the server. Please try again.");
     }
-}
-    return <div className="page">
-        <div className="container">
-            <div className="auth-container">
-                
-                <h1 className="page-title">
-                    {mode === "signup" ? "Sign Up" : "Login"}
+  }
 
-                </h1>
-                <form className="auth-form" onSubmit={handleSubmit(onSubmit)}>
-                    {error && <div className="error-message">{error}</div>}
-                    <div className="form-group">
-                        <label className="form-label" htmlFor="email">Email</label>
-                        <input
-                            className="form-input"
-                            type="email"
-                            id="email"
-                            {...register("email", { required: "Email is required" })}
-                        />
-                        {errors.email && <span className="form-error">{errors.email.message}</span>}
-                        
-                    </div>
-                    <div className="form-group">
-                        <label className="form-label" htmlFor="password">Password</label>
-                        <input {...register("password", {
-                            required: "Password is required",
-                            minLength: {
-                                value: 6,
-                                message: "Password must be at least 6 characters"
-                            },
-                            maxLength: {
-                                value: 12,
-                                message: "Password must be less than 12 characters"
-                            },
+  function changeMode(nextMode) {
+    setSearchParams({ mode: nextMode });
+    setError(null);
+    clearErrors();
+    reset();
+  }
 
-                        })}
-                            className="form-input"
-                            type="password"
-                            id="password"
-                        />
-                        {errors.password && <span className="form-error">{errors.password.message}</span>}
-                    </div>
-                    <button type="submit" className="btn btn-primary btn-large">{mode === "signup" ? "Sign Up" : "Login"}
+  return (
+    <div className="page">
+      <div className="container">
+        <div className="auth-container">
+          <h1 className="page-title">
+            {mode === "signup" ? "Sign Up" : "Login"}
+          </h1>
 
-                    </button>
-                </form>
-                <div className="auth-switch">
-                    {mode === "signup" ? (<p>
-                        Already have an account? {" "}
-                        <span className="auth-link" onClick={() => setMode("login")}>Login</span>
-                    </p>) : (
-                        <p>
-                            {" "}
-                            Don't have an account? {" "}
-                            <span className="auth-link" onClick={() => setMode("signup")}>Sign Up</span>
-                        </p>
-                    )}
+          <form
+            className="auth-form"
+            onSubmit={handleSubmit(onSubmit)}
+          >
+            {error && (
+              <div className="error-message" role="alert">
+                {error}
+              </div>
+            )}
 
-                </div>
+            <div className="form-group">
+              <label className="form-label" htmlFor="email">
+                Email
+              </label>
+
+              <input
+                className="form-input"
+                type="email"
+                id="email"
+                autoComplete="email"
+                {...register("email", {
+                  required: "Email is required",
+                })}
+              />
+
+              {errors.email && (
+                <span className="form-error">
+                  {errors.email.message}
+                </span>
+              )}
             </div>
+
+            <div className="form-group">
+              <label className="form-label" htmlFor="password">
+                Password
+              </label>
+
+              <input
+                className="form-input"
+                type="password"
+                id="password"
+                autoComplete={
+                  mode === "signup"
+                    ? "new-password"
+                    : "current-password"
+                }
+                {...register("password", {
+                  required: "Password is required",
+                  validate: {
+                    minimumLength: (value) =>
+                      mode !== "signup" ||
+                      value.length >= 12 ||
+                      "Password must contain at least 12 characters",
+
+                    maximumBytes: (value) =>
+                      mode !== "signup" ||
+                      new TextEncoder().encode(value).length <= 72 ||
+                      "Password cannot exceed 72 UTF-8 bytes",
+                  },
+                })}
+              />
+
+              {errors.password && (
+                <span className="form-error">
+                  {errors.password.message}
+                </span>
+              )}
+            </div>
+
+            <button
+              type="submit"
+              className="btn btn-primary btn-large"
+              disabled={isSubmitting}
+            >
+              {isSubmitting
+                ? "Please wait..."
+                : mode === "signup"
+                  ? "Sign Up"
+                  : "Login"}
+            </button>
+          </form>
+
+          <div className="auth-switch">
+            {mode === "signup" ? (
+              <p>
+                Already have an account?{" "}
+                <button
+                  type="button"
+                  className="auth-link"
+                  disabled={isSubmitting}
+                  onClick={() => changeMode("login")}
+                >
+                  Login
+                </button>
+              </p>
+            ) : (
+              <p>
+                Don't have an account?{" "}
+                <button
+                  type="button"
+                  className="auth-link"
+                  disabled={isSubmitting}
+                  onClick={() => changeMode("signup")}
+                >
+                  Sign Up
+                </button>
+              </p>
+            )}
+          </div>
         </div>
-    </div>;
+      </div>
+    </div>
+  );
 }

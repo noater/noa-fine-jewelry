@@ -1,5 +1,3 @@
-
-
 import express from "express";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -28,7 +26,7 @@ app.use((req, res, next) => {
     return next();
   }
 
-    res.sendFile(path.join(frontendDist, "index.html"), (error) => {
+  res.sendFile(path.join(frontendDist, "index.html"), (error) => {
     if (error) next(error);
   });
 });

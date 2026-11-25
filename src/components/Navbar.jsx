@@ -1,10 +1,33 @@
 
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import logo from "../assets/100px-logo.jpg";
 import { useAuth } from "../context/AuthContext";
 
 export default function Navbar() {
-  const { user, logout } = useAuth();
+  const { user, logout, isAuthLoading } = useAuth();
+
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const [logoutError, setLogoutError] = useState("");
+
+  async function handleLogout() {
+    setLogoutError("");
+    setIsLoggingOut(true);
+
+    try {
+      const result = await logout();
+
+      if (!result.success) {
+        setLogoutError(
+          result.error || "Could not log out. Please try again."
+        );
+      }
+    } catch {
+      setLogoutError("Could not log out. Please try again.");
+    } finally {
+      setIsLoggingOut(false);
+    }
+  }
 
   return (
     <nav className="navbar">
@@ -36,13 +59,17 @@ export default function Navbar() {
         </div>
 
         <div className="navbar-auth">
-          {!user ? (
+          {isAuthLoading ? (
+            <span className="navbar-greeting" role="status">
+              Checking session...
+            </span>
+          ) : !user ? (
             <div className="navbar-auth-links">
-              <Link to="/auth" className="btn btn-secondary">
+              <Link to="/auth?mode=login" className="btn btn-secondary">
                 Login
               </Link>
 
-              <Link to="/auth" className="btn btn-primary">
+              <Link to="/auth?mode=signup" className="btn btn-primary">
                 Signup
               </Link>
             </div>
@@ -55,10 +82,17 @@ export default function Navbar() {
               <button
                 type="button"
                 className="btn btn-secondary"
-                onClick={logout}
+                onClick={handleLogout}
+                disabled={isLoggingOut}
               >
-                Logout
+                {isLoggingOut ? "Logging out..." : "Logout"}
               </button>
+
+              {logoutError && (
+                <span className="form-error" role="alert">
+                  {logoutError}
+                </span>
+              )}
             </div>
           )}
         </div>
