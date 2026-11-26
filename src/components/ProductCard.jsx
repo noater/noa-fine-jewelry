@@ -1,28 +1,36 @@
+
 import { Link } from "react-router-dom";
+
+const priceFormatter = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "USD",
+  maximumFractionDigits: 0,
+});
 
 export default function ProductCard({ product }) {
   return (
-    <div className="product-card">
-      <img
-        className="product-card-image"
-        src={product.image}
-        alt={product.name}
-      />
+    <article className="product-card">
+      <Link
+        to={`/product/${product.id}`}
+        className="product-card-main-link"
+      >
+        <img
+          className="product-card-image"
+          src={product.image}
+          alt={product.name}
+          loading="lazy"
+        />
 
-      <div className="product-card-content">
-        <h3 className="product-card-name">{product.name}</h3>
-        <p className="product-card-price">${product.price}</p>
+        <div className="product-card-content">
+          <h3 className="product-card-name">
+            {product.name}
+          </h3>
 
-        <div className="product-card-actions">
-          <Link className="btn btn-secondary" to={`/product/${product.id}`}>
-            View details
-          </Link>
-
-          <Link className="btn btn-primary" to={`/product/${product.id}`}>
-            Add to Cart
-          </Link>
+          <p className="product-card-price">
+            {priceFormatter.format(product.price)}
+          </p>
         </div>
-      </div>
-    </div>
+      </Link>
+    </article>
   );
 }
