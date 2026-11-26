@@ -5,6 +5,7 @@ import { requestLogger, logServerError } from "./logger.js";
 import { createAdminRouter } from "./adminAuth.js";
 import { createOrdersRouter } from "./orders.js";
 import { createCustomerAuthRouter } from "./customerAuth.js";
+import { createFavoritesRouter } from "./favorites.js";
 
 // Create an Express application using the supplied database.
 export function createApp(database) {
@@ -27,8 +28,13 @@ export function createApp(database) {
 
   // Admin authentication routes.
   app.use("/api/admin", createAdminRouter(database));
+
   // Customer authentication routes.
   app.use("/api/auth", createCustomerAuthRouter(database));
+
+  // Customer favorites routes.
+  app.use("/api/favorites", createFavoritesRouter(database));
+
   // Guest checkout routes.
   app.use("/api/orders", createOrdersRouter(database));
 

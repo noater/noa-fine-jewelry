@@ -68,11 +68,9 @@ function requireTrustedJson(req, res, next) {
   next();
 }
 
-export function createCustomerAuthRouter(database) {
-  const router = Router();
-
+export function createRequireCustomer(database) {
   // Verify the customer session against PostgreSQL.
-  async function requireCustomer(req, res, next) {
+  return async function requireCustomer(req, res, next) {
     const token = req.cookies?.[CUSTOMER_COOKIE_NAME];
 
     if (!token) {
@@ -133,13 +131,17 @@ export function createCustomerAuthRouter(database) {
     } catch (error) {
       logServerError("Customer session verification failed", error);
 
-      return res.status(500).json({
+            return res.status(500).json({
         error: "Could not verify customer session",
       });
     }
-  }
+  };
+}
 
-  // Register a customer using PostgreSQL.
+export function createCustomerAuthRouter(database) {
+  const router = Router();
+  const requireCustomer = createRequireCustomer(database);
+
   router.post(
     "/register",
     registrationLimiter,
