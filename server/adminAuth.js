@@ -228,6 +228,165 @@ export function createAdminRouter(database) {
   router.get("/me", requireAdmin, (req, res) => {
     res.json(req.admin);
   });
+
+  // Retrieve orders for the administrator, filtered by status.
+  router.get("/orders", requireAdmin, async (req, res) => {
+    res.set("Cache-Control", "no-store");
+
+    const allowedStatuses = [
+      "ALL",
+      "NEW",
+      "PROCESSING",
+      "COMPLETED",
+      "CANCELLED",
+    ];
+
+    const status = req.query.status ?? "NEW";
+    const page = req.query.page === undefined ? 1 : Number(req.query.page);
+
+    if (
+      !allowedStatuses.includes(status) ||
+      !Number.isSafeInteger(page) ||
+      page < 1 ||
+      page > 10000
+    ) {
+      return res.status(400).json({
+        error: "Invalid order filter",
+      });
+    }
+
+    try {
+      const pageSize = 20;
+
+      const results = await database.order.findMany({
+        where: status === "ALL" ? {} : { status },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        skip: (page - 1) * pageSize,
+        take: pageSize + 1,
+        select: {
+          id: true,
+          userId: true,
+          customerName: true,
+          customerEmail: true,
+          shippingAddress: true,
+          shippingCity: true,
+          shippingRegion: true,
+          shippingPostalCode: true,
+          shippingCountry: true,
+          status: true,
+          totalAmount: true,
+          currency: true,
+          createdAt: true,
+          items: {
+            select: {
+              id: true,
+              productName: true,
+              unitPrice: true,
+              quantity: true,
+              goldColor: true,
+              ringSize: true,
+            },
+          },
+        },
+      });
+
+      const hasMore = results.length > pageSize;
+
+      return res.json({
+        orders: results.slice(0, pageSize),
+        page,
+        hasMore,
+      });
+    } catch (error) {
+      logServerError("GET /api/admin/orders failed", error);
+
+      return res.status(500).json({
+        error: "Could not load orders",
+      });
+    }
+  });
+
+  // Update an order's status (administrators only).
+  router.patch(
+    "/orders/:id/status",
+    requireAdmin,
+    requireJsonRequest,
+    async (req, res) => {
+      res.set("Cache-Control", "no-store");
+
+      const idText = req.params.id;
+      const orderId = Number(idText);
+
+      const allowedStatuses = ["NEW", "PROCESSING", "COMPLETED", "CANCELLED"];
+
+      // Validate the order ID.
+      if (
+        !/^[1-9]\d*$/.test(idText) ||
+        !Number.isSafeInteger(orderId) ||
+        orderId > 2147483647
+      ) {
+        return res.status(400).json({
+          error: "Invalid order ID",
+        });
+      }
+
+      // Only allow updating the order status.
+      const body = req.body;
+
+      if (
+        !body ||
+        typeof body !== "object" ||
+        Array.isArray(body) ||
+        Object.keys(body).length !== 1 ||
+        !allowedStatuses.includes(body.status)
+      ) {
+        return res.status(400).json({
+          error: "Invalid order status",
+        });
+      }
+
+      // Reject requests from untrusted websites.
+      const origin = req.get("origin");
+      const frontendOrigin =
+        process.env.FRONTEND_URL || "http://localhost:5173";
+      const serverOrigin = `${req.protocol}://${req.get("host")}`;
+
+      if (origin && origin !== frontendOrigin && origin !== serverOrigin) {
+        return res.status(403).json({
+          error: "Request origin not allowed",
+        });
+      }
+
+      try {
+        const order = await database.order.update({
+          where: { id: orderId },
+          data: { status: body.status },
+          select: {
+            id: true,
+            status: true,
+          },
+        });
+
+        return res.json({
+          orderId: order.id,
+          status: order.status,
+        });
+      } catch (error) {
+        if (error.code === "P2025") {
+          return res.status(404).json({
+            error: "Order not found",
+          });
+        }
+
+        logServerError("PATCH /api/admin/orders/:id/status failed", error);
+
+        return res.status(500).json({
+          error: "Could not update order status",
+        });
+      }
+    },
+  );
+
   // Retrieve products for the admin dashboard.
   router.get("/products", requireAdmin, async (req, res) => {
     try {

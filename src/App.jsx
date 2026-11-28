@@ -10,6 +10,7 @@ import AuthProvider, { useAuth } from "./context/AuthContext";
 import CartProvider from "./context/CartContext";
 import "./App.css";
 import Admin from "./pages/Admin";
+import AdminOrdersPage from "./pages/AdminOrdersPage";
 import FavoritesProvider from "./context/FavoritesContext";
 import AdminSessionProvider from "./context/AdminSessionContext";
 import Favorites from "./pages/Favorites";
@@ -108,6 +109,7 @@ function App() {
                 />
                 <Route path="*" element={<h1>Page not found</h1>} />
                 <Route path="/admin" element={<Admin />} />
+                <Route path="/admin/orders" element={<AdminOrdersPage />} />
               </Routes>
             </div>
           </CartProvider>
