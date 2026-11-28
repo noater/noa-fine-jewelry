@@ -8,6 +8,7 @@ import jwt from "jsonwebtoken";
 const TEST_JWT_SECRET = "noa-customer-test-secret-not-for-production-2026";
 
 process.env.CUSTOMER_JWT_SECRET = TEST_JWT_SECRET;
+process.env.ADMIN_JWT_SECRET = "noa-admin-test-secret-not-for-production-2026";
 
 function makeCustomerTestToken(userId, options = {}) {
   return jwt.sign({ sub: String(userId) }, TEST_JWT_SECRET, {
@@ -223,7 +224,7 @@ test("Unknown customers cannot log in", async () => {
   assert.equal(response.headers["set-cookie"], undefined);
 });
 
-test("Administrators cannot use the customer login endpoint", async () => {
+test("Administrators can use the shared shop login securely", async () => {
   const app = createTestApp(
     async () => null,
     async () => ({
@@ -239,8 +240,33 @@ test("Administrators cannot use the customer login endpoint", async () => {
     password: "AdminPassword2026!",
   });
 
-  assert.equal(response.status, 401);
-  assert.equal(response.headers["set-cookie"], undefined);
+  assert.equal(response.status, 200);
+  assert.equal(response.body.user.role, "ADMIN");
+
+  const cookies = response.headers["set-cookie"] || [];
+
+  assert.ok(
+    cookies.some((cookie) => cookie.startsWith("admin_session=")),
+    "Administrator login should issue an admin session cookie",
+  );
+
+  const clearedCustomerCookie = cookies.find((cookie) =>
+    cookie.startsWith("customer_session="),
+  );
+
+  assert.ok(
+    clearedCustomerCookie,
+    "Administrator login should clear the customer session",
+  );
+
+  const expiresValue = clearedCustomerCookie.match(
+    /(?:^|;\s*)Expires=([^;]+)/i,
+  )?.[1];
+
+  assert.ok(
+    expiresValue && Date.parse(expiresValue) < Date.now(),
+    "Customer session cookie should have an expiration date in the past",
+  );
 });
 
 test("Customer session returns the authenticated user", async () => {

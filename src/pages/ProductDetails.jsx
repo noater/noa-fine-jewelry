@@ -1,7 +1,8 @@
 
 import { useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { useCart } from "../context/CartContext";
+import { useAdminSession } from "../context/AdminSessionContext";
 
 const goldColors = ["Yellow Gold", "White Gold", "Rose Gold"];
 
@@ -16,7 +17,8 @@ const ringSizes = [
 export default function ProductDetails() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { addToCart } = useCart();
+  const { addToCart, isCartLoading, isCartBusy } = useCart();
+  const { adminSession, isCheckingAdmin } = useAdminSession();
 
   // Product data and loading states
   const [product, setProduct] = useState(null);
@@ -30,6 +32,10 @@ export default function ProductDetails() {
   const [selectedGoldColor, setSelectedGoldColor] =
     useState("Yellow Gold");
   const [selectedSize, setSelectedSize] = useState("");
+  const [isAdding, setIsAdding] = useState(false);
+  const [addError, setAddError] = useState("");
+  const [addedSuccessfully, setAddedSuccessfully] = useState(false);
+  const [descriptionExpanded, setDescriptionExpanded] = useState(false);
 
   // Load product information from the Express API
   useEffect(() => {
@@ -87,24 +93,51 @@ export default function ProductDetails() {
   }, [id, navigate]);
 
   // Add the selected jewelry to the cart
-  function handleAddToCart() {
-    if (!product) {
-      return;
-    }
 
-    if (product.requiresSize && !selectedSize) {
-      alert("Please choose a ring size");
-      return;
-    }
+async function handleAddToCart() {
+  if (
+    !product ||
+    adminSession ||
+    isCheckingAdmin ||
+    isCartLoading ||
+    isCartBusy ||
+    isAdding
+  ) {
+    return;
+  }
 
-    addToCart({
-      ...product,
+  if (product.requiresSize && !selectedSize) {
+    setAddError("Please choose a ring size.");
+    return;
+  }
+
+  setIsAdding(true);
+  setAddError("");
+  setAddedSuccessfully(false);
+
+  try {
+    const result = await addToCart({
+      id: product.id,
       goldColor: selectedGoldColor,
       size: product.requiresSize ? selectedSize : null,
     });
 
-    navigate("/checkout");
+    if (!result.success) {
+      setAddError(
+        result.error || "Could not add this item to your cart."
+      );
+      return;
+    }
+
+    setAddedSuccessfully(true);
+  } catch {
+    setAddError(
+      "Could not add this item to your cart. Please try again."
+    );
+  } finally {
+    setIsAdding(false);
   }
+}
 
   // Loading state
   if (loading) {
@@ -128,9 +161,6 @@ export default function ProductDetails() {
     );
   }
 
-  if (!product) {
-    return null;
-  }
 
   // Use database gallery images when available.
   // Otherwise, fall back to the original product image.
@@ -226,10 +256,6 @@ export default function ProductDetails() {
               ${product.price}
             </p>
 
-            <p className="product-detail-description">
-              {product.description}
-            </p>
-
             <div className="product-options">
               <div className="product-option-group">
                 <h3 className="product-option-title">
@@ -283,13 +309,69 @@ export default function ProductDetails() {
               )}
             </div>
 
-            <button
-              type="button"
-              className="btn btn-primary btn-large"
-              onClick={handleAddToCart}
-            >
-              Add to Cart
-            </button>
+
+{!isCheckingAdmin && !adminSession && (
+  <div className="product-detail-actions">
+    <button
+      type="button"
+      className="btn btn-primary btn-large"
+      onClick={handleAddToCart}
+      disabled={isAdding || isCartLoading || isCartBusy}
+    >
+      {isAdding ? "Adding..." : "Add to Cart"}
+    </button>
+
+    {addError && (
+      <p className="form-error" role="alert">
+        {addError}
+      </p>
+    )}
+
+    {addedSuccessfully && (
+      <div className="product-added-confirmation" role="status">
+        <p>Added to your cart!</p>
+
+        <div className="product-added-links">
+          <Link to="/" className="btn btn-secondary">
+            Continue Shopping
+          </Link>
+
+          <Link to="/cart" className="btn btn-primary">
+            View Cart
+          </Link>
+        </div>
+      </div>
+    )}
+  </div>
+)}
+
+
+<div className="product-description-expandable">
+  <h2 className="product-description-title">
+    Product Description
+  </h2>
+
+  <p
+    className={`product-detail-description ${
+      descriptionExpanded ? "is-expanded" : "is-collapsed"
+    }`}
+  >
+    {product.description}
+  </p>
+
+  <button
+    type="button"
+    className="product-description-toggle"
+    onClick={() =>
+      setDescriptionExpanded((current) => !current)
+    }
+    aria-expanded={descriptionExpanded}
+  >
+    {descriptionExpanded ? "Show less" : "Read more"}
+  </button>
+</div>
+
+
           </div>
         </div>
       </div>

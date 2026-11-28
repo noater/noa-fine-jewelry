@@ -24,6 +24,8 @@ model Product {
 
   orderItems OrderItem[]
   images ProductImage[]
+  favorites Favorite[]
+  cartItems CartItem[]
 }
 
 enum Role {
@@ -39,6 +41,9 @@ model User {
   createdAt    DateTime @default(now())
 
   orders Order[]
+  favorites Favorite[]
+  cartItems CartItem[]
+  cartMerges CartMerge[]
 }
 
 enum OrderStatus {
@@ -95,3 +100,43 @@ model ProductImage {
   @@index([productId, sortOrder])
 }
 
+model Favorite {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  productId Int
+  createdAt DateTime @default(now())
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, productId])
+  @@index([productId])
+}
+
+model CartItem {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  productId Int
+  quantity  Int      @default(1)
+  goldColor String
+  ringSize  String   @default("")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, productId, goldColor, ringSize])
+  @@index([productId])
+}
+
+model CartMerge {
+  userId      Int
+  mergeId     String
+  payloadHash String
+  createdAt   DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, mergeId])
+}

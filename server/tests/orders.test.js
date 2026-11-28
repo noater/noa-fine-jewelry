@@ -1,8 +1,40 @@
-
 import test from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { createApp } from "../app.js";
+import jwt from "jsonwebtoken";
+import request from "supertest";
+
+const TEST_SECRET = "noa-orders-test-secret-not-for-production-2026";
+
+process.env.CUSTOMER_JWT_SECRET = TEST_SECRET;
+
+function makeCustomerCookie(id = 21) {
+  const token = jwt.sign({ sub: String(id) }, TEST_SECRET, {
+    algorithm: "HS256",
+    expiresIn: "1h",
+    issuer: "noa-fine-jewelry",
+    audience: "noa-customer",
+  });
+
+  return `customer_session=${token}`;
+}
+
+function createOrdersTestApp(mockDatabase) {
+  return createApp({
+    ...mockDatabase,
+    user: {
+      findUnique: async ({ where }) =>
+        where.id === 21
+          ? {
+              id: 21,
+              email: "customer@example.com",
+              role: "CUSTOMER",
+            }
+          : null,
+    },
+  });
+}
 
 test("POST /api/orders saves an order using database prices", async () => {
   let savedOrderData = null;
@@ -43,22 +75,18 @@ test("POST /api/orders saves an order using database prices", async () => {
     },
   };
 
-  const server = createApp(mockDatabase).listen(
-    0,
-    "127.0.0.1"
-  );
+  const server = createOrdersTestApp(mockDatabase).listen(0, "127.0.0.1");
 
   try {
     await once(server, "listening");
 
-    const url =
-      `http://127.0.0.1:${server.address().port}` +
-      "/api/orders";
+    const url = `http://127.0.0.1:${server.address().port}` + "/api/orders";
 
     const response = await fetch(url, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
+        Cookie: makeCustomerCookie(),
       },
       body: JSON.stringify({
         customerName: "Test Customer",
@@ -89,19 +117,12 @@ test("POST /api/orders saves an order using database prices", async () => {
 
     // Verify what would be saved in PostgreSQL.
     assert.equal(savedOrderData.totalAmount, 950);
+    assert.equal(savedOrderData.userId, 21);
     assert.equal(savedOrderData.items.create.length, 1);
-    assert.equal(
-      savedOrderData.items.create[0].unitPrice,
-      475
-    );
-    assert.equal(
-      savedOrderData.items.create[0].quantity,
-      2
-    );
+    assert.equal(savedOrderData.items.create[0].unitPrice, 475);
+    assert.equal(savedOrderData.items.create[0].quantity, 2);
   } finally {
-    await new Promise((resolve) =>
-      server.close(resolve)
-    );
+    await new Promise((resolve) => server.close(resolve));
   }
 });
 
@@ -134,17 +155,12 @@ test("POST /api/orders rejects archived products and fake prices", async () => {
     },
   };
 
-  const server = createApp(mockDatabase).listen(
-    0,
-    "127.0.0.1"
-  );
+  const server = createOrdersTestApp(mockDatabase).listen(0, "127.0.0.1");
 
   try {
     await once(server, "listening");
 
-    const url =
-      `http://127.0.0.1:${server.address().port}` +
-      "/api/orders";
+    const url = `http://127.0.0.1:${server.address().port}` + "/api/orders";
 
     const orderData = {
       customerName: "Test Customer",
@@ -167,6 +183,7 @@ test("POST /api/orders rejects archived products and fake prices", async () => {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
+          Cookie: makeCustomerCookie(),
         },
         body: JSON.stringify(data),
       });
@@ -192,9 +209,7 @@ test("POST /api/orders rejects archived products and fake prices", async () => {
     assert.equal(archivedResponse.status, 400);
     assert.equal(productLookups, 1);
   } finally {
-    await new Promise((resolve) =>
-      server.close(resolve)
-    );
+    await new Promise((resolve) => server.close(resolve));
   }
 });
 
@@ -228,17 +243,12 @@ test("POST /api/orders rejects invalid quantities and missing ring sizes", async
     },
   };
 
-  const server = createApp(mockDatabase).listen(
-    0,
-    "127.0.0.1"
-  );
+  const server = createOrdersTestApp(mockDatabase).listen(0, "127.0.0.1");
 
   try {
     await once(server, "listening");
 
-    const url =
-      `http://127.0.0.1:${server.address().port}` +
-      "/api/orders";
+    const url = `http://127.0.0.1:${server.address().port}` + "/api/orders";
 
     const validOrder = {
       customerName: "Test Customer",
@@ -261,6 +271,7 @@ test("POST /api/orders rejects invalid quantities and missing ring sizes", async
         method: "POST",
         headers: {
           "Content-Type": "application/json",
+          Cookie: makeCustomerCookie(),
         },
         body: JSON.stringify(order),
       });
@@ -294,8 +305,37 @@ test("POST /api/orders rejects invalid quantities and missing ring sizes", async
     assert.equal(missingSize.status, 400);
     assert.equal(productLookups, 1);
   } finally {
-    await new Promise((resolve) =>
-      server.close(resolve)
-    );
+    await new Promise((resolve) => server.close(resolve));
   }
+});
+
+test("Guests cannot place orders", async () => {
+  const app = createOrdersTestApp({
+    $transaction: async () => {
+      assert.fail("Unauthenticated orders must not reach the database");
+    },
+  });
+
+  const response = await request(app)
+    .post("/api/orders")
+    .send({
+      customerName: "Guest Customer",
+      customerEmail: "guest@example.com",
+      shippingAddress: "10 Test Street",
+      shippingCity: "Ramat Gan",
+      shippingCountry: "Israel",
+      items: [
+        {
+          productId: 101,
+          quantity: 1,
+          goldColor: "Yellow Gold",
+          ringSize: "7",
+        },
+      ],
+    });
+
+  assert.equal(response.status, 401);
+  assert.deepEqual(response.body, {
+    error: "Authentication required",
+  });
 });

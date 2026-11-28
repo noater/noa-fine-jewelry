@@ -1,8 +1,8 @@
-
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { useAuth } from "../context/AuthContext";
 import { useNavigate, useSearchParams } from "react-router-dom";
+import { useAdminSession } from "../context/AdminSessionContext";
 
 export default function Auth() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -10,6 +10,7 @@ export default function Auth() {
   const [error, setError] = useState(null);
 
   const { signUp, login } = useAuth();
+  const { setAdminSession } = useAdminSession();
   const navigate = useNavigate();
 
   const {
@@ -30,7 +31,23 @@ export default function Auth() {
           : await login(data.email, data.password);
 
       if (result.success) {
-        navigate("/");
+        if (mode === "login" && result.user?.role === "ADMIN") {
+          setAdminSession(result.user);
+          navigate("/admin", { replace: true });
+        } else {
+          setAdminSession(null);
+
+          const requestedDestination = searchParams.get("next");
+
+          // Only allow known internal destinations.
+          const destination = ["/checkout", "/my-orders"].includes(
+            requestedDestination,
+          )
+            ? requestedDestination
+            : "/";
+
+          navigate(destination, { replace: true });
+        }
       } else {
         setError(result.error || "Authentication failed. Please try again.");
       }
@@ -40,7 +57,11 @@ export default function Auth() {
   }
 
   function changeMode(nextMode) {
-    setSearchParams({ mode: nextMode });
+    setSearchParams((current) => {
+      const updated = new URLSearchParams(current);
+      updated.set("mode", nextMode);
+      return updated;
+    });
     setError(null);
     clearErrors();
     reset();
@@ -54,10 +75,7 @@ export default function Auth() {
             {mode === "signup" ? "Sign Up" : "Login"}
           </h1>
 
-          <form
-            className="auth-form"
-            onSubmit={handleSubmit(onSubmit)}
-          >
+          <form className="auth-form" onSubmit={handleSubmit(onSubmit)}>
             {error && (
               <div className="error-message" role="alert">
                 {error}
@@ -80,9 +98,7 @@ export default function Auth() {
               />
 
               {errors.email && (
-                <span className="form-error">
-                  {errors.email.message}
-                </span>
+                <span className="form-error">{errors.email.message}</span>
               )}
             </div>
 
@@ -96,9 +112,7 @@ export default function Auth() {
                 type="password"
                 id="password"
                 autoComplete={
-                  mode === "signup"
-                    ? "new-password"
-                    : "current-password"
+                  mode === "signup" ? "new-password" : "current-password"
                 }
                 {...register("password", {
                   required: "Password is required",
@@ -117,9 +131,7 @@ export default function Auth() {
               />
 
               {errors.password && (
-                <span className="form-error">
-                  {errors.password.message}
-                </span>
+                <span className="form-error">{errors.password.message}</span>
               )}
             </div>
 
