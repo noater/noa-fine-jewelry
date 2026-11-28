@@ -1033,3 +1033,234 @@ body {
   outline-offset: 3px;
   border-radius: 8px;
 }
+
+/* Storefront favorite hearts */
+
+.product-card {
+  position: relative;
+}
+
+.product-card-favorite {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 2;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  width: 38px;
+  height: 38px;
+
+  padding: 0;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  border-radius: 50%;
+
+  background: rgba(255, 255, 255, 0.94);
+  color: #595959;
+
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+  transition:
+    transform 0.2s ease,
+    color 0.2s ease,
+    background 0.2s ease;
+}
+
+.product-card-favorite:hover:not(:disabled) {
+  transform: scale(1.08);
+  background: #fff;
+}
+
+.product-card-favorite.is-favorite {
+  color: #af5262;
+}
+
+.product-card-favorite:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+.product-card-favorite:focus-visible {
+  outline: 2px solid #8c7c50;
+  outline-offset: 3px;
+}
+
+.product-card-heart {
+  width: 21px;
+  height: 21px;
+}
+
+.product-card-error {
+  margin: 4px 12px 12px;
+  color: #a33b3b;
+  font-size: 0.8rem;
+}
+
+/* Cart page refinements */
+
+.cart-page .checkout-summary {
+  padding: 32px;
+}
+
+.cart-page .checkout-summary .checkout-total {
+  margin-bottom: 28px;
+  padding-bottom: 18px;
+}
+
+.cart-page .checkout-summary > .btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 48px;
+  margin-top: 16px;
+  text-decoration: none;
+  text-align: center;
+}
+
+.cart-page .checkout-items {
+  padding: 32px;
+}
+
+.cart-page .checkout-item {
+  gap: 24px;
+  padding-top: 26px;
+  padding-bottom: 26px;
+}
+
+.cart-page .checkout-item-name a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.cart-page .checkout-item-name a:hover {
+  text-decoration: underline;
+}
+
+.cart-page .checkout-items > p {
+  margin: 16px 0 24px;
+  line-height: 1.6;
+}
+
+/* Cart — final button spacing */
+
+.cart-page .checkout-summary > a.btn + a.btn {
+  margin-top: 22px;
+}
+
+/* Cart — elegant product name links */
+
+.cart-page .checkout-item-name a:link,
+.cart-page .checkout-item-name a:visited {
+  color: #292929;
+  text-decoration: none;
+}
+
+.cart-page .checkout-item-name a:hover,
+.cart-page .checkout-item-name a:focus-visible {
+  color: #8c7c50;
+  text-decoration: underline;
+}
+
+/* Cart item quantity and remove controls */
+
+.cart-page .checkout-item-controls {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 14px;
+}
+
+.cart-page .quantity-controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.cart-page .checkout-item-total {
+  margin: 0;
+}
+
+.cart-page .checkout-item-controls .btn-small {
+  margin-top: 2px;
+}
+
+/* Product details — shopping flow */
+
+.product-detail-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 18px;
+  margin-top: 24px;
+}
+
+.product-added-confirmation {
+  width: 100%;
+  padding: 20px;
+  border: 1px solid #e5dcc8;
+  border-radius: 12px;
+  background: #faf8f4;
+}
+
+.product-added-confirmation p {
+  margin: 0 0 16px;
+  font-weight: 600;
+}
+
+.product-added-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.product-description-expandable {
+  margin-top: 32px;
+  padding-top: 20px;
+  border-top: 1px solid #e5dcc8;
+}
+
+.product-description-expandable .product-detail-description {
+  margin-top: 18px;
+  line-height: 1.8;
+}
+
+/* Product description preview */
+
+.product-description-title {
+  margin: 0 0 18px;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.product-description-expandable .product-detail-description {
+  margin: 0;
+  line-height: 1.8;
+  white-space: pre-line;
+}
+
+.product-description-expandable .product-detail-description.is-collapsed {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 7;
+  line-clamp: 7;
+  overflow: hidden;
+}
+
+.product-description-toggle {
+  display: inline-block;
+  margin-top: 14px;
+  padding: 4px 0;
+  border: none;
+  background: transparent;
+  color: #8c7c50;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.product-description-toggle:hover {
+  text-decoration: underline;
+}

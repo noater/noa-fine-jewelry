@@ -2,7 +2,6 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useCart } from "../context/CartContext";
 
-
 const INITIAL_CUSTOMER = {
   customerName: "",
   customerEmail: "",
@@ -16,13 +15,60 @@ const INITIAL_CUSTOMER = {
 const money = (amount) => `$${Number(amount).toFixed(2)}`;
 
 const SHIPPING_FIELDS = [
-  { name: "customerName", label: "Full name", autoComplete: "name", maxLength: 120, minLength: 2, required: true, fullWidth: true },
-  { name: "customerEmail", label: "Email address", type: "email", autoComplete: "email", maxLength: 254, required: true, fullWidth: true },
-  { name: "shippingAddress", label: "Street address and apartment", autoComplete: "street-address", maxLength: 200, minLength: 5, required: true, fullWidth: true },
-  { name: "shippingCity", label: "City", autoComplete: "address-level2", maxLength: 100, required: true },
-  { name: "shippingCountry", label: "Country", autoComplete: "country-name", maxLength: 80, minLength: 2, required: true },
-  { name: "shippingRegion", label: "State / region (optional)", autoComplete: "address-level1", maxLength: 100 },
-  { name: "shippingPostalCode", label: "Postal code (optional)", autoComplete: "postal-code", maxLength: 30 },
+  {
+    name: "customerName",
+    label: "Full name",
+    autoComplete: "name",
+    maxLength: 120,
+    minLength: 2,
+    required: true,
+    fullWidth: true,
+  },
+  {
+    name: "customerEmail",
+    label: "Email address",
+    type: "email",
+    autoComplete: "email",
+    maxLength: 254,
+    required: true,
+    fullWidth: true,
+  },
+  {
+    name: "shippingAddress",
+    label: "Street address and apartment",
+    autoComplete: "street-address",
+    maxLength: 200,
+    minLength: 5,
+    required: true,
+    fullWidth: true,
+  },
+  {
+    name: "shippingCity",
+    label: "City",
+    autoComplete: "address-level2",
+    maxLength: 100,
+    required: true,
+  },
+  {
+    name: "shippingCountry",
+    label: "Country",
+    autoComplete: "country-name",
+    maxLength: 80,
+    minLength: 2,
+    required: true,
+  },
+  {
+    name: "shippingRegion",
+    label: "State / region (optional)",
+    autoComplete: "address-level1",
+    maxLength: 100,
+  },
+  {
+    name: "shippingPostalCode",
+    label: "Postal code (optional)",
+    autoComplete: "postal-code",
+    maxLength: 30,
+  },
 ];
 
 export default function Checkout() {
@@ -34,6 +80,9 @@ export default function Checkout() {
     removeFromCart,
     getCartTotal,
     clearCart,
+    isCartLoading,
+    isCartBusy,
+    cartError,
     loadingProducts,
     productsError,
   } = useCart();
@@ -42,6 +91,7 @@ export default function Checkout() {
   const [customer, setCustomer] = useState(INITIAL_CUSTOMER);
   const [submitting, setSubmitting] = useState(false);
   const [orderError, setOrderError] = useState("");
+  const [orderSubmitted, setOrderSubmitted] = useState(false);
 
   const cartItemsWithProducts = getCartItemsWithProducts();
   const unavailableItems = getUnavailableCartItems();
@@ -54,16 +104,18 @@ export default function Checkout() {
 
   async function placeOrder(event) {
     event.preventDefault();
-    if (submitting) return;
+    if (submitting || orderSubmitted || isCartLoading || isCartBusy) {
+      return;
+    }
     setOrderError("");
 
     if (
       loadingProducts ||
       productsError ||
+      cartError ||
       unavailableItems.length > 0 ||
       cartItemsWithProducts.length === 0
     ) {
-      setOrderError("Please resolve the cart issues before submitting your order request.");
       return;
     }
 
@@ -88,25 +140,47 @@ export default function Checkout() {
 
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
-        throw new Error(data.error || "Could not submit your order request. Please try again.");
+        throw new Error(
+          data.error || "Could not place your order. Please try again.",
+        );
       }
       if (!Number.isSafeInteger(data.orderId) || !Array.isArray(data.items)) {
-        throw new Error("The server returned an unexpected order confirmation.");
+        throw new Error(
+          "The server returned an unexpected order confirmation.",
+        );
       }
 
-      clearCart();
+      // The server has confirmed that the order was saved.
+      // Prevent another submission, even if clearing the cart fails.
+      setOrderSubmitted(true);
+
+      let cartCleared = false;
+
+      try {
+        const result = await clearCart();
+        cartCleared = result?.success === true;
+      } catch {
+        // The order was already saved successfully.
+        // A cart cleanup error must not trigger another order.
+      }
+
       navigate("/order-confirmation", {
-        state: { order: data },
+        state: {
+          order: data,
+          cartClearFailed: !cartCleared,
+        },
         replace: true,
       });
     } catch (error) {
-      setOrderError(error.message || "Could not connect to the server. Please try again.");
+      setOrderError(
+        error.message || "Could not connect to the server. Please try again.",
+      );
     } finally {
       setSubmitting(false);
     }
   }
 
-  if (loadingProducts) {
+  if (loadingProducts || isCartLoading) {
     return (
       <div className="page">
         <div className="container">
@@ -117,12 +191,14 @@ export default function Checkout() {
     );
   }
 
-  if (productsError) {
+  if (productsError || (cartError && cartItems.length === 0)) {
     return (
       <div className="page">
         <div className="container">
           <h1 className="page-title">Checkout</h1>
-          <p role="alert">{productsError} Please refresh the page and try again.</p>
+          <p role="alert">
+            {productsError || cartError} Please refresh the page and try again.
+          </p>
         </div>
       </div>
     );
@@ -149,6 +225,11 @@ export default function Checkout() {
 
         <form className="checkout-container" onSubmit={placeOrder}>
           <div>
+            {cartError && (
+              <p role="alert" className="checkout-error">
+                {cartError}
+              </p>
+            )}
             <section className="checkout-items">
               <h2 className="checkout-section-title">Order Summary</h2>
 
@@ -158,17 +239,25 @@ export default function Checkout() {
                   key={`${item.id}-${item.goldColor}-${item.size ?? ""}`}
                 >
                   <img
-                    src={item.product.images?.[0]?.imagePath || item.product.image}
+                    src={
+                      item.product.images?.[0]?.imagePath || item.product.image
+                    }
                     alt={item.product.name}
                     className="checkout-item-image"
                   />
 
                   <div className="checkout-item-details">
                     <h3 className="checkout-item-name">{item.product.name}</h3>
-                    <p className="checkout-item-price">{money(item.product.price)} each</p>
-                    <p className="checkout-item-option">14K Gold: {item.goldColor}</p>
+                    <p className="checkout-item-price">
+                      {money(item.product.price)} each
+                    </p>
+                    <p className="checkout-item-option">
+                      14K Gold: {item.goldColor}
+                    </p>
                     {item.size && (
-                      <p className="checkout-item-option">US Size: {item.size}</p>
+                      <p className="checkout-item-option">
+                        US Size: {item.size}
+                      </p>
                     )}
                   </div>
 
@@ -177,8 +266,15 @@ export default function Checkout() {
                       <button
                         type="button"
                         className="quantity-btn"
-                        disabled={submitting}
-                        onClick={() => updateQuantity(item.id, item.goldColor, item.size, item.quantity - 1)}
+                        disabled={submitting || orderSubmitted || isCartBusy}
+                        onClick={() =>
+                          updateQuantity(
+                            item.id,
+                            item.goldColor,
+                            item.size,
+                            item.quantity - 1,
+                          )
+                        }
                         aria-label={`Decrease quantity of ${item.product.name}`}
                       >
                         −
@@ -187,8 +283,20 @@ export default function Checkout() {
                       <button
                         type="button"
                         className="quantity-btn"
-                        disabled={submitting || item.quantity >= 10}
-                        onClick={() => updateQuantity(item.id, item.goldColor, item.size, item.quantity + 1)}
+                        disabled={
+                          submitting ||
+                          orderSubmitted ||
+                          isCartBusy ||
+                          item.quantity >= 20
+                        }
+                        onClick={() =>
+                          updateQuantity(
+                            item.id,
+                            item.goldColor,
+                            item.size,
+                            item.quantity + 1,
+                          )
+                        }
                         aria-label={`Increase quantity of ${item.product.name}`}
                       >
                         +
@@ -200,8 +308,10 @@ export default function Checkout() {
                     <button
                       type="button"
                       className="btn btn-secondary btn-small"
-                      disabled={submitting}
-                      onClick={() => removeFromCart(item.id, item.goldColor, item.size)}
+                      disabled={submitting || orderSubmitted || isCartBusy}
+                      onClick={() =>
+                        removeFromCart(item.id, item.goldColor, item.size)
+                      }
                     >
                       Remove
                     </button>
@@ -214,12 +324,16 @@ export default function Checkout() {
                   <h3>Some cart items are no longer available</h3>
                   <p>Please remove them before submitting your order.</p>
                   {unavailableItems.map((item, index) => (
-                    <div key={`${item.id}-${item.goldColor}-${item.size ?? ""}-${index}`}>
+                    <div
+                      key={`${item.id}-${item.goldColor}-${item.size ?? ""}-${index}`}
+                    >
                       <span>Unavailable product #{item.id} </span>
                       <button
                         type="button"
-                        disabled={submitting}
-                        onClick={() => removeFromCart(item.id, item.goldColor, item.size)}
+                        disabled={submitting || orderSubmitted || isCartBusy}
+                        onClick={() =>
+                          removeFromCart(item.id, item.goldColor, item.size)
+                        }
                       >
                         Remove
                       </button>
@@ -230,10 +344,9 @@ export default function Checkout() {
             </section>
 
             <section className="checkout-items checkout-form-card">
-              <h2 className="checkout-section-title">Contact &amp; Delivery Details</h2>
-              <p className="checkout-form-note">
-                Complete your order request as a guest. No account is required.
-              </p>
+              <h2 className="checkout-section-title">
+                Contact &amp; Delivery Details
+              </h2>
 
               <div className="checkout-form-grid">
                 {SHIPPING_FIELDS.map((field) => (
@@ -267,26 +380,31 @@ export default function Checkout() {
               <p className="checkout-total-value">{money(total)}</p>
             </div>
             <div className="checkout-total">
-              <p className="checkout-total-label">Order request total:</p>
-              <p className="checkout-total-value checkout-total-final">{money(total)}</p>
+              <p className="checkout-total-label">Order Total:</p>
+              <p className="checkout-total-value checkout-total-final">
+                {money(total)}
+              </p>
             </div>
-            <p className="checkout-note">
-              Prices are verified by the server when your request is submitted.
-              No online payment will be taken.
-            </p>
+
             {orderError && (
-              <p role="alert" className="checkout-error">{orderError}</p>
+              <p role="alert" className="checkout-error">
+                {orderError}
+              </p>
             )}
             <button
               type="submit"
               className="btn btn-primary btn-large btn-block"
               disabled={
                 submitting ||
+                orderSubmitted ||
+                isCartLoading ||
+                isCartBusy ||
+                Boolean(cartError) ||
                 cartItemsWithProducts.length === 0 ||
                 unavailableItems.length > 0
               }
             >
-              {submitting ? "Submitting..." : "Submit order request"}
+              {submitting ? "Placing Order..." : "Place Order"}
             </button>
           </aside>
         </form>

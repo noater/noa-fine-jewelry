@@ -1,13 +1,17 @@
 import { useEffect, useRef, useState } from "react";
 import "./Admin.css";
+import { useAdminSession } from "../context/AdminSessionContext";
 
 const MAX_IMAGE_SIZE = 8 * 1024 * 1024;
 const MAX_GALLERY_IMAGES = 10;
 const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 
 export default function Admin() {
-  const [admin, setAdmin] = useState(null);
-  const [checkingSession, setCheckingSession] = useState(true);
+  const {
+  adminSession: admin,
+  setAdminSession: setAdmin,
+  isCheckingAdmin: checkingSession,
+} = useAdminSession();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -42,34 +46,6 @@ export default function Admin() {
 
   // Archive / Restore.
   const [changingArchiveId, setChangingArchiveId] = useState(null);
-
-  // Check for an existing administrator session.
-  useEffect(() => {
-    let active = true;
-
-    async function checkSession() {
-      try {
-        const response = await fetch("/api/admin/me", {
-          credentials: "include",
-        });
-        if (!active) return;
-
-        if (response.ok) {
-          const data = await response.json();
-          if (active) setAdmin(data);
-        } else if (response.status !== 401) {
-          setError("Could not verify the admin session.");
-        }
-      } catch {
-        if (active) setError("Could not connect to the server.");
-      } finally {
-        if (active) setCheckingSession(false);
-      }
-    }
-
-    checkSession();
-    return () => { active = false; };
-  }, []);
 
   // Load products for authenticated administrators.
   useEffect(() => {

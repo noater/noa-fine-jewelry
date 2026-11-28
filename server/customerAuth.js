@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import { rateLimit } from "express-rate-limit";
 import { logServerError } from "./logger.js";
 import jwt from "jsonwebtoken";
+import { setAdminSessionCookie, clearAdminSessionCookie } from "./adminAuth.js";
 
 const DUMMY_CUSTOMER_PASSWORD_HASH =
   "$2b$12$05ddr8RMyaYhAmfrSLODmOW0HEoO220Q36/XeG.HBn0lyrzAlbYgG";
@@ -131,7 +132,7 @@ export function createRequireCustomer(database) {
     } catch (error) {
       logServerError("Customer session verification failed", error);
 
-            return res.status(500).json({
+      return res.status(500).json({
         error: "Could not verify customer session",
       });
     }
@@ -242,46 +243,59 @@ export function createCustomerAuthRouter(database) {
       try {
         const normalizedEmail = email.trim().toLowerCase();
 
-        const customer = await database.user.findUnique({
+        const account = await database.user.findUnique({
           where: { email: normalizedEmail },
         });
 
-        const isCustomer = customer?.role === "CUSTOMER";
+        const hasValidRole =
+          account?.role === "CUSTOMER" || account?.role === "ADMIN";
 
-        // Perform a bcrypt comparison even if no customer exists.
-        const hashToCompare = isCustomer
-          ? customer.passwordHash
+        // Always compare a password hash, including for unknown accounts.
+        const hashToCompare = hasValidRole
+          ? account.passwordHash
           : DUMMY_CUSTOMER_PASSWORD_HASH;
 
         const passwordMatches = await bcrypt.compare(password, hashToCompare);
 
-        if (!isCustomer || !passwordMatches) {
+        if (!hasValidRole || !passwordMatches) {
           return res.status(401).json({
             error: "Invalid email or password",
           });
         }
 
-        const token = jwt.sign(
-          { sub: String(customer.id) },
-          getCustomerJwtSecret(),
-          {
-            algorithm: "HS256",
-            expiresIn: "1h",
-            issuer: "noa-fine-jewelry",
-            audience: "noa-customer",
-          },
-        );
+        if (account.role === "ADMIN") {
+          // Establish the existing secure administrator session.
+          setAdminSessionCookie(res, account.id);
 
-        res.cookie(CUSTOMER_COOKIE_NAME, token, {
-          ...CUSTOMER_COOKIE_OPTIONS,
-          maxAge: CUSTOMER_SESSION_DURATION_MS,
-        });
+          // Prevent an older customer session from remaining active.
+          res.clearCookie(CUSTOMER_COOKIE_NAME, CUSTOMER_COOKIE_OPTIONS);
+        } else {
+          // Establish the existing secure customer session.
+          const token = jwt.sign(
+            { sub: String(account.id) },
+            getCustomerJwtSecret(),
+            {
+              algorithm: "HS256",
+              expiresIn: "1h",
+              issuer: "noa-fine-jewelry",
+              audience: "noa-customer",
+            },
+          );
+
+          res.cookie(CUSTOMER_COOKIE_NAME, token, {
+            ...CUSTOMER_COOKIE_OPTIONS,
+            maxAge: CUSTOMER_SESSION_DURATION_MS,
+          });
+
+          // Prevent an older admin session from remaining active.
+          clearAdminSessionCookie(res);
+        }
 
         return res.json({
           user: {
-            id: customer.id,
-            email: customer.email,
-            role: customer.role,
+            id: account.id,
+            email: account.email,
+            role: account.role,
           },
         });
       } catch (error) {
@@ -301,9 +315,12 @@ export function createCustomerAuthRouter(database) {
   });
 
   // Log out the current customer by clearing the session cookie.
+
   router.post("/logout", requireTrustedJson, (req, res) => {
+    // Remove the authentication cookie from the browser.
     res.clearCookie(CUSTOMER_COOKIE_NAME, CUSTOMER_COOKIE_OPTIONS);
 
+    // Prevent authenticated responses from being cached.
     res.set("Cache-Control", "no-store");
 
     return res.json({

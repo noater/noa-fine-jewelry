@@ -70,6 +70,22 @@ function getJwtSecret() {
 
   return secret;
 }
+export function setAdminSessionCookie(res, adminId) {
+  const token = jwt.sign({ sub: String(adminId) }, getJwtSecret(), {
+    algorithm: "HS256",
+    expiresIn: "1h",
+    issuer: "noa-fine-jewelry",
+    audience: "noa-admin",
+  });
+
+  res.cookie(COOKIE_NAME, token, {
+    ...COOKIE_OPTIONS,
+    maxAge: SESSION_DURATION_MS,
+  });
+}
+export function clearAdminSessionCookie(res) {
+  res.clearCookie(COOKIE_NAME, COOKIE_OPTIONS);
+}
 
 export function createAdminRouter(database) {
   const router = Router();
@@ -115,8 +131,6 @@ export function createAdminRouter(database) {
     }
 
     try {
-      const secret = getJwtSecret();
-
       const admin = await database.user.findUnique({
         where: { email: email.trim().toLowerCase() },
       });
@@ -137,17 +151,7 @@ export function createAdminRouter(database) {
         });
       }
 
-      const token = jwt.sign({ sub: String(admin.id) }, secret, {
-        algorithm: "HS256",
-        expiresIn: "1h",
-        issuer: "noa-fine-jewelry",
-        audience: "noa-admin",
-      });
-
-      res.cookie(COOKIE_NAME, token, {
-        ...COOKIE_OPTIONS,
-        maxAge: SESSION_DURATION_MS,
-      });
+      setAdminSessionCookie(res, admin.id);
 
       return res.json({
         id: admin.id,

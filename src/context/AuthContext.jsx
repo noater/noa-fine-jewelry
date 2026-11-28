@@ -95,11 +95,27 @@ export default function AuthProvider({ children }) {
 
       if (!result.success) return result;
 
-      sessionVersion.current += 1;
-      setUser(result.data.user);
-      setIsAuthLoading(false);
+      const account = result.data.user;
 
-      return { success: true };
+if (
+  !account ||
+  !["CUSTOMER", "ADMIN"].includes(account.role)
+) {
+  return {
+    success: false,
+    error: "Invalid login response.",
+  };
+}
+
+sessionVersion.current += 1;
+
+setUser(account.role === "CUSTOMER" ? account : null);
+setIsAuthLoading(false);
+
+return {
+  success: true,
+  user: account,
+};
     } catch {
       return {
         success: false,
