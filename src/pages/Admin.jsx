@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import "./Admin.css";
 import { useAdminSession } from "../context/AdminSessionContext";
 
@@ -8,10 +9,10 @@ const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 
 export default function Admin() {
   const {
-  adminSession: admin,
-  setAdminSession: setAdmin,
-  isCheckingAdmin: checkingSession,
-} = useAdminSession();
+    adminSession: admin,
+    setAdminSession: setAdmin,
+    isCheckingAdmin: checkingSession,
+  } = useAdminSession();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -100,7 +101,9 @@ export default function Admin() {
     if (response.ok) return;
     if (response.status === 401 || response.status === 403) {
       setAdmin(null);
-      setError("Your admin session has expired or access was denied. Please log in again.");
+      setError(
+        "Your admin session has expired or access was denied. Please log in again.",
+      );
     }
     throw new Error(data.error || fallback);
   }
@@ -266,7 +269,9 @@ export default function Admin() {
 
     try {
       const imageUrl = await uploadPhotoToCloudinary(imageFile);
-      setEditForm((current) => current ? { ...current, image: imageUrl } : current);
+      setEditForm((current) =>
+        current ? { ...current, image: imageUrl } : current,
+      );
       resetImageSelection();
       setSuccessMessage("Photograph uploaded. Create the product to save it.");
     } catch (err) {
@@ -283,9 +288,13 @@ export default function Admin() {
     setGalleryError("");
     if (files.length === 0) return;
 
-    const invalidType = files.find((file) => !ALLOWED_IMAGE_TYPES.includes(file.type));
+    const invalidType = files.find(
+      (file) => !ALLOWED_IMAGE_TYPES.includes(file.type),
+    );
     if (invalidType) {
-      setGalleryError(`"${invalidType.name}" is not a JPG, PNG, or WebP photograph.`);
+      setGalleryError(
+        `"${invalidType.name}" is not a JPG, PNG, or WebP photograph.`,
+      );
       event.target.value = "";
       return;
     }
@@ -301,7 +310,7 @@ export default function Admin() {
     if (currentCount + files.length > MAX_GALLERY_IMAGES) {
       setGalleryError(
         `Up to ${MAX_GALLERY_IMAGES} photos per product. ` +
-        `This product currently has ${currentCount}.`
+          `This product currently has ${currentCount}.`,
       );
       event.target.value = "";
       return;
@@ -312,21 +321,23 @@ export default function Admin() {
 
   // Synchronize server-returned gallery state with the editor and catalog.
   function applyUpdatedGalleryProduct(updatedProduct) {
-    setProducts((current) => current.map((product) =>
-      product.id === updatedProduct.id
-        ? { ...product, ...updatedProduct }
-        : product
-    ));
+    setProducts((current) =>
+      current.map((product) =>
+        product.id === updatedProduct.id
+          ? { ...product, ...updatedProduct }
+          : product,
+      ),
+    );
     setGalleryImages(updatedProduct.images || []);
-    setEditForm((current) => current
-      ? { ...current, image: updatedProduct.image }
-      : current
+    setEditForm((current) =>
+      current ? { ...current, image: updatedProduct.image } : current,
     );
   }
 
   // Upload selected photos one by one and attach each to the product.
   async function handleGalleryUpload() {
-    if (editingId === null || editingId === 0 || galleryFiles.length === 0) return;
+    if (editingId === null || editingId === 0 || galleryFiles.length === 0)
+      return;
     setGalleryBusy(true);
     setGalleryError("");
     setSuccessMessage("");
@@ -335,21 +346,28 @@ export default function Admin() {
     try {
       for (const file of galleryFiles) {
         const imageUrl = await uploadPhotoToCloudinary(file);
-        const response = await fetch(`/api/admin/products/${editingId}/images`, {
-          method: "POST",
-          credentials: "include",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ imageUrl }),
-        });
+        const response = await fetch(
+          `/api/admin/products/${editingId}/images`,
+          {
+            method: "POST",
+            credentials: "include",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ imageUrl }),
+          },
+        );
         const data = await response.json();
-        checkAdminResponse(response, data, `Could not add "${file.name}" to the product.`);
+        checkAdminResponse(
+          response,
+          data,
+          `Could not add "${file.name}" to the product.`,
+        );
         applyUpdatedGalleryProduct(data);
         added += 1;
       }
 
       resetGallerySelection();
       setSuccessMessage(
-        `${added} photograph${added === 1 ? "" : "s"} added to the gallery and saved.`
+        `${added} photograph${added === 1 ? "" : "s"} added to the gallery and saved.`,
       );
     } catch (err) {
       // Earlier photos in the batch may already have been saved.
@@ -358,7 +376,7 @@ export default function Admin() {
       if (galleryInputRef.current) galleryInputRef.current.value = "";
       setGalleryError(
         `${err.message} ${added > 0 ? `${added} photograph(s) were saved before the error. ` : ""}` +
-        "Check the gallery before selecting files again."
+          "Check the gallery before selecting files again.",
       );
     } finally {
       setGalleryBusy(false);
@@ -372,16 +390,21 @@ export default function Admin() {
     setSuccessMessage("");
 
     try {
-      const response = await fetch(`/api/admin/products/${editingId}/images/order`, {
-        method: "PUT",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ imageIds }),
-      });
+      const response = await fetch(
+        `/api/admin/products/${editingId}/images/order`,
+        {
+          method: "PUT",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ imageIds }),
+        },
+      );
       const data = await response.json();
       checkAdminResponse(response, data, "Could not reorder photographs.");
       applyUpdatedGalleryProduct(data);
-      setSuccessMessage("Photograph order saved. The first photo is now the primary image.");
+      setSuccessMessage(
+        "Photograph order saved. The first photo is now the primary image.",
+      );
     } catch (err) {
       setGalleryError(err.message);
     } finally {
@@ -400,15 +423,18 @@ export default function Admin() {
   function makeGalleryImagePrimary(imageId) {
     saveGalleryOrder([
       imageId,
-      ...galleryImages.filter((image) => image.id !== imageId).map((image) => image.id),
+      ...galleryImages
+        .filter((image) => image.id !== imageId)
+        .map((image) => image.id),
     ]);
   }
 
   async function removeGalleryImage(image) {
-    if (galleryImages.length <= 1 || editingId === null || editingId === 0) return;
+    if (galleryImages.length <= 1 || editingId === null || editingId === 0)
+      return;
     const confirmed = window.confirm(
       `Remove this photograph from the product gallery?\n\n` +
-      "The file will remain in Cloudinary, but it will no longer appear on this product."
+        "The file will remain in Cloudinary, but it will no longer appear on this product.",
     );
     if (!confirmed) return;
 
@@ -419,7 +445,7 @@ export default function Admin() {
     try {
       const response = await fetch(
         `/api/admin/products/${editingId}/images/${image.id}`,
-        { method: "DELETE", credentials: "include" }
+        { method: "DELETE", credentials: "include" },
       );
       const data = await response.json();
       checkAdminResponse(response, data, "Could not remove photograph.");
@@ -460,13 +486,13 @@ export default function Admin() {
           credentials: "include",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(productData),
-        }
+        },
       );
       const data = await response.json();
       checkAdminResponse(
         response,
         data,
-        creating ? "Could not create product." : "Could not update product."
+        creating ? "Could not create product." : "Could not update product.",
       );
 
       if (creating) {
@@ -482,12 +508,16 @@ export default function Admin() {
           setProducts((current) => [...current, { ...data, images: [] }]);
         }
       } else {
-        setProducts((current) => current.map((product) =>
-          product.id === editingId ? { ...product, ...data } : product
-        ));
+        setProducts((current) =>
+          current.map((product) =>
+            product.id === editingId ? { ...product, ...data } : product,
+          ),
+        );
       }
 
-      setSuccessMessage(`${data.name} ${creating ? "created" : "updated"} successfully.`);
+      setSuccessMessage(
+        `${data.name} ${creating ? "created" : "updated"} successfully.`,
+      );
       setEditingId(null);
       setEditForm(null);
       setGalleryImages([]);
@@ -506,7 +536,7 @@ export default function Admin() {
     if (shouldArchive) {
       const confirmed = window.confirm(
         `Archive "${product.name}"?\n\n` +
-        "The product will disappear from the shop, but you can restore it later."
+          "The product will disappear from the shop, but you can restore it later.",
       );
       if (!confirmed) return;
     }
@@ -516,19 +546,24 @@ export default function Admin() {
     setProductsError("");
 
     try {
-      const response = await fetch(`/api/admin/products/${product.id}/archive`, {
-        method: "PATCH",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ archived: shouldArchive }),
-      });
+      const response = await fetch(
+        `/api/admin/products/${product.id}/archive`,
+        {
+          method: "PATCH",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ archived: shouldArchive }),
+        },
+      );
       const data = await response.json();
       checkAdminResponse(response, data, "Could not change product status.");
-      setProducts((current) => current.map((item) =>
-        item.id === product.id ? { ...item, ...data } : item
-      ));
+      setProducts((current) =>
+        current.map((item) =>
+          item.id === product.id ? { ...item, ...data } : item,
+        ),
+      );
       setSuccessMessage(
-        `${data.name} ${shouldArchive ? "archived" : "restored"} successfully.`
+        `${data.name} ${shouldArchive ? "archived" : "restored"} successfully.`,
       );
     } catch (err) {
       setProductsError(err.message);
@@ -538,74 +573,141 @@ export default function Admin() {
   }
 
   if (checkingSession) {
-    return <main className="admin-page"><p>Checking administrator session...</p></main>;
+    return (
+      <main className="admin-page">
+        <p>Checking administrator session...</p>
+      </main>
+    );
   }
 
   if (admin) {
-    const archivedCount = products.filter((product) => Boolean(product.deletedAt)).length;
+    const archivedCount = products.filter((product) =>
+      Boolean(product.deletedAt),
+    ).length;
     const editorBusy = saving || uploading || galleryBusy;
 
     return (
       <main className="admin-page admin-dashboard">
         <h1>Jewelry Management</h1>
 
+        <nav className="admin-dashboard-tabs" aria-label="Admin sections">
+          <Link to="/admin" aria-current="page">
+            Products
+          </Link>
+          <Link to="/admin/orders">Orders</Link>
+        </nav>
+
         <div className="admin-dashboard-header">
           <p>Welcome to NOA Fine Jewelry.</p>
-          <button type="button" onClick={handleLogout} disabled={editorBusy}>Log Out</button>
+          <button type="button" onClick={handleLogout} disabled={editorBusy}>
+            Log Out
+          </button>
         </div>
 
-        {successMessage && <p className="admin-success" role="status">{successMessage}</p>}
+        {successMessage && (
+          <p className="admin-success" role="status">
+            {successMessage}
+          </p>
+        )}
 
         {/* Create / Edit product form */}
         {editingId !== null && editForm && (
           <section className="admin-editor" ref={editorRef}>
-            <h2>{editingId === 0 ? "Add New Product" : `Edit Product #${editingId}`}</h2>
+            <h2>
+              {editingId === 0
+                ? "Add New Product"
+                : `Edit Product #${editingId}`}
+            </h2>
 
             <form className="admin-edit-form" onSubmit={handleSaveProduct}>
               <div className="admin-edit-fields">
                 <div>
                   <label htmlFor="edit-name">Product Name</label>
-                  <input id="edit-name" name="name" value={editForm.name}
-                    onChange={handleEditChange} maxLength={120} required />
+                  <input
+                    id="edit-name"
+                    name="name"
+                    value={editForm.name}
+                    onChange={handleEditChange}
+                    maxLength={120}
+                    required
+                  />
                 </div>
 
                 <div>
                   <label htmlFor="edit-price">Price</label>
-                  <input id="edit-price" name="price" type="number" min="1"
-                    max="100000000" step="1" value={editForm.price}
-                    onChange={handleEditChange} required />
+                  <input
+                    id="edit-price"
+                    name="price"
+                    type="number"
+                    min="1"
+                    max="100000000"
+                    step="1"
+                    value={editForm.price}
+                    onChange={handleEditChange}
+                    required
+                  />
                 </div>
 
                 <div>
                   <label htmlFor="edit-category">Category</label>
-                  <input id="edit-category" name="category" value={editForm.category}
-                    onChange={handleEditChange} maxLength={80} required />
+                  <input
+                    id="edit-category"
+                    name="category"
+                    value={editForm.category}
+                    onChange={handleEditChange}
+                    maxLength={80}
+                    required
+                  />
                 </div>
 
                 {/* First photo for a new product. */}
                 {editingId === 0 && (
                   <div className="admin-full-width admin-photo-upload">
-                    <label htmlFor="admin-photo">Upload First Jewelry Photograph</label>
-                    <input id="admin-photo" ref={imageInputRef} type="file"
+                    <label htmlFor="admin-photo">
+                      Upload First Jewelry Photograph
+                    </label>
+                    <input
+                      id="admin-photo"
+                      ref={imageInputRef}
+                      type="file"
                       accept="image/jpeg,image/png,image/webp"
-                      onChange={handleImageSelection} disabled={uploading} />
+                      onChange={handleImageSelection}
+                      disabled={uploading}
+                    />
                     <p className="admin-upload-hint">
-                      Choose one JPG, PNG, or WebP photo (maximum 8 MB).
-                      After creating the product, edit it to add the rest of its gallery.
+                      Choose one JPG, PNG, or WebP photo (maximum 8 MB). After
+                      creating the product, edit it to add the rest of its
+                      gallery.
                     </p>
 
                     {(imagePreview || editForm.image) && (
                       <div className="admin-photo-preview">
-                        <img src={imagePreview || editForm.image}
-                          alt={imagePreview ? "Selected photograph preview" : "Primary product image"} />
-                        <span>{imagePreview ? "Selected — not uploaded yet" : "Uploaded primary image"}</span>
+                        <img
+                          src={imagePreview || editForm.image}
+                          alt={
+                            imagePreview
+                              ? "Selected photograph preview"
+                              : "Primary product image"
+                          }
+                        />
+                        <span>
+                          {imagePreview
+                            ? "Selected — not uploaded yet"
+                            : "Uploaded primary image"}
+                        </span>
                       </div>
                     )}
 
                     {imageFile && (
-                      <button type="button" className="admin-upload-button"
-                        onClick={handleImageUpload} disabled={uploading || saving}>
-                        {uploading ? "Uploading..." : "Upload Photo to Cloudinary"}
+                      <button
+                        type="button"
+                        className="admin-upload-button"
+                        onClick={handleImageUpload}
+                        disabled={uploading || saving}
+                      >
+                        {uploading
+                          ? "Uploading..."
+                          : "Upload Photo to Cloudinary"}
                       </button>
                     )}
                     {uploadError && <p role="alert">{uploadError}</p>}
@@ -618,7 +720,8 @@ export default function Admin() {
                     <h3>Product Photo Gallery</h3>
                     <p className="admin-upload-hint">
                       The first photograph is shown as the main shop image.
-                      Photo changes are saved immediately, separately from product details.
+                      Photo changes are saved immediately, separately from
+                      product details.
                     </p>
 
                     {galleryImages.length > 0 ? (
@@ -626,29 +729,63 @@ export default function Admin() {
                         {galleryImages.map((image, index) => (
                           <div className="admin-gallery-item" key={image.id}>
                             <div className="admin-gallery-photo">
-                              <img src={image.imagePath}
-                                alt={image.altText || `${editForm.name} photograph ${index + 1}`} />
+                              <img
+                                src={image.imagePath}
+                                alt={
+                                  image.altText ||
+                                  `${editForm.name} photograph ${index + 1}`
+                                }
+                              />
                               {index === 0 && (
-                                <span className="admin-gallery-primary">Primary</span>
+                                <span className="admin-gallery-primary">
+                                  Primary
+                                </span>
                               )}
                             </div>
                             <div className="admin-gallery-controls">
-                              <span className="admin-gallery-number">Photo {index + 1}</span>
+                              <span className="admin-gallery-number">
+                                Photo {index + 1}
+                              </span>
                               {index > 0 && (
-                                <button type="button" onClick={() => makeGalleryImagePrimary(image.id)}
-                                  disabled={editorBusy}>Make Primary</button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    makeGalleryImagePrimary(image.id)
+                                  }
+                                  disabled={editorBusy}
+                                >
+                                  Make Primary
+                                </button>
                               )}
                               <div className="admin-gallery-order-buttons">
-                                <button type="button" aria-label={`Move photo ${index + 1} left`}
+                                <button
+                                  type="button"
+                                  aria-label={`Move photo ${index + 1} left`}
                                   onClick={() => moveGalleryImage(index, -1)}
-                                  disabled={editorBusy || index === 0}>←</button>
-                                <button type="button" aria-label={`Move photo ${index + 1} right`}
+                                  disabled={editorBusy || index === 0}
+                                >
+                                  ←
+                                </button>
+                                <button
+                                  type="button"
+                                  aria-label={`Move photo ${index + 1} right`}
                                   onClick={() => moveGalleryImage(index, 1)}
-                                  disabled={editorBusy || index === galleryImages.length - 1}>→</button>
+                                  disabled={
+                                    editorBusy ||
+                                    index === galleryImages.length - 1
+                                  }
+                                >
+                                  →
+                                </button>
                               </div>
-                              <button type="button" className="admin-gallery-remove"
+                              <button
+                                type="button"
+                                className="admin-gallery-remove"
                                 onClick={() => removeGalleryImage(image)}
-                                disabled={editorBusy || galleryImages.length <= 1}>
+                                disabled={
+                                  editorBusy || galleryImages.length <= 1
+                                }
+                              >
                                 Remove
                               </button>
                             </div>
@@ -658,7 +795,10 @@ export default function Admin() {
                     ) : editForm.image ? (
                       <div className="admin-gallery-legacy">
                         <div className="admin-photo-preview">
-                          <img src={editForm.image} alt="Current primary product photograph" />
+                          <img
+                            src={editForm.image}
+                            alt="Current primary product photograph"
+                          />
                           <span>Current photograph</span>
                         </div>
                         <p className="admin-upload-hint">
@@ -670,46 +810,76 @@ export default function Admin() {
                       <p>No photographs yet.</p>
                     )}
 
-                    <label htmlFor="admin-gallery-files">Add More Photographs</label>
-                    <input id="admin-gallery-files" ref={galleryInputRef} type="file" multiple
+                    <label htmlFor="admin-gallery-files">
+                      Add More Photographs
+                    </label>
+                    <input
+                      id="admin-gallery-files"
+                      ref={galleryInputRef}
+                      type="file"
+                      multiple
                       accept="image/jpeg,image/png,image/webp"
-                      onChange={handleGallerySelection} disabled={editorBusy} />
+                      onChange={handleGallerySelection}
+                      disabled={editorBusy}
+                    />
                     <p className="admin-upload-hint">
-                      Select several JPG, PNG, or WebP photographs at once.
-                      Up to {MAX_GALLERY_IMAGES} photographs total, maximum 8 MB each.
+                      Select several JPG, PNG, or WebP photographs at once. Up
+                      to {MAX_GALLERY_IMAGES} photographs total, maximum 8 MB
+                      each.
                     </p>
                     {galleryFiles.length > 0 && (
                       <div className="admin-gallery-upload-queue">
                         <p>{galleryFiles.length} photograph(s) selected:</p>
-                        <ul>{galleryFiles.map((file, index) => (
-                          <li key={`${file.name}-${index}`}>{file.name}</li>
-                        ))}</ul>
-                        <button type="button" className="admin-upload-button"
-                          onClick={handleGalleryUpload} disabled={editorBusy}>
-                          {galleryBusy ? "Uploading..." : `Upload ${galleryFiles.length} Photograph(s)`}
+                        <ul>
+                          {galleryFiles.map((file, index) => (
+                            <li key={`${file.name}-${index}`}>{file.name}</li>
+                          ))}
+                        </ul>
+                        <button
+                          type="button"
+                          className="admin-upload-button"
+                          onClick={handleGalleryUpload}
+                          disabled={editorBusy}
+                        >
+                          {galleryBusy
+                            ? "Uploading..."
+                            : `Upload ${galleryFiles.length} Photograph(s)`}
                         </button>
                       </div>
                     )}
-                    {galleryBusy && <p role="status">Saving photograph changes...</p>}
+                    {galleryBusy && (
+                      <p role="status">Saving photograph changes...</p>
+                    )}
                     {galleryError && <p role="alert">{galleryError}</p>}
                     <p className="admin-upload-hint">
-                      Removing a photo disconnects it from the product, but does not delete its Cloudinary file.
-                      The final photograph cannot be removed.
+                      Removing a photo disconnects it from the product, but does
+                      not delete its Cloudinary file. The final photograph
+                      cannot be removed.
                     </p>
                   </div>
                 )}
 
                 <div className="admin-full-width">
                   <label htmlFor="edit-description">Description</label>
-                  <textarea id="edit-description" name="description"
-                    value={editForm.description} onChange={handleEditChange}
-                    maxLength={5000} rows={5} required />
+                  <textarea
+                    id="edit-description"
+                    name="description"
+                    value={editForm.description}
+                    onChange={handleEditChange}
+                    maxLength={5000}
+                    rows={5}
+                    required
+                  />
                 </div>
 
                 <div className="admin-full-width">
                   <label className="admin-checkbox-line">
-                    <input type="checkbox" name="requiresSize" checked={editForm.requiresSize}
-                      onChange={handleEditChange} />
+                    <input
+                      type="checkbox"
+                      name="requiresSize"
+                      checked={editForm.requiresSize}
+                      onChange={handleEditChange}
+                    />
                     Product requires a size selection
                   </label>
                 </div>
@@ -719,10 +889,20 @@ export default function Admin() {
 
               <div className="admin-edit-actions">
                 <button type="submit" disabled={editorBusy}>
-                  {saving ? "Saving..." : editingId === 0 ? "Create Product" : "Save Changes"}
+                  {saving
+                    ? "Saving..."
+                    : editingId === 0
+                      ? "Create Product"
+                      : "Save Changes"}
                 </button>
-                <button type="button" className="admin-cancel-button"
-                  onClick={cancelEditing} disabled={editorBusy}>Cancel</button>
+                <button
+                  type="button"
+                  className="admin-cancel-button"
+                  onClick={cancelEditing}
+                  disabled={editorBusy}
+                >
+                  Cancel
+                </button>
               </div>
             </form>
           </section>
@@ -732,20 +912,26 @@ export default function Admin() {
         <section className="admin-products">
           <div className="admin-products-toolbar">
             <h2>Products ({products.length})</h2>
-            <button type="button" onClick={startCreating}
-              disabled={editorBusy || changingArchiveId !== null}>
+            <button
+              type="button"
+              onClick={startCreating}
+              disabled={editorBusy || changingArchiveId !== null}
+            >
               + Add New Product
             </button>
           </div>
 
           {archivedCount > 0 && (
             <p className="admin-archive-count">
-              {archivedCount} archived product{archivedCount !== 1 ? "s" : ""} — hidden from the customer shop.
+              {archivedCount} archived product{archivedCount !== 1 ? "s" : ""} —
+              hidden from the customer shop.
             </p>
           )}
           {loadingProducts && <p>Loading jewelry...</p>}
           {productsError && <p role="alert">{productsError}</p>}
-          {!loadingProducts && !productsError && products.length === 0 && <p>No products found.</p>}
+          {!loadingProducts && !productsError && products.length === 0 && (
+            <p>No products found.</p>
+          )}
 
           <div className="admin-products-grid">
             {products.map((product) => {
@@ -754,36 +940,58 @@ export default function Admin() {
               const isArchived = Boolean(product.deletedAt);
 
               return (
-                <article className={"admin-product-card" + (isArchived ? " is-archived" : "")}
-                  key={product.id}>
+                <article
+                  className={
+                    "admin-product-card" + (isArchived ? " is-archived" : "")
+                  }
+                  key={product.id}
+                >
                   {imagePath ? (
-                    <img src={imagePath} alt={firstImage?.altText || product.name}
-                      className="admin-product-image" />
+                    <img
+                      src={imagePath}
+                      alt={firstImage?.altText || product.name}
+                      className="admin-product-image"
+                    />
                   ) : (
-                    <div className="admin-product-image admin-no-image">No image</div>
+                    <div className="admin-product-image admin-no-image">
+                      No image
+                    </div>
                   )}
 
                   <div className="admin-product-info">
                     {isArchived && (
-                      <span className="admin-archive-badge">Archived — Hidden from Shop</span>
+                      <span className="admin-archive-badge">
+                        Archived — Hidden from Shop
+                      </span>
                     )}
                     <h3>{product.name}</h3>
                     <p>{product.category}</p>
                     <p>Price: {product.price}</p>
                     <span>Product ID: {product.id}</span>
 
-                    <button type="button" className="admin-edit-button"
+                    <button
+                      type="button"
+                      className="admin-edit-button"
                       onClick={() => startEditing(product)}
-                      disabled={editorBusy || changingArchiveId !== null}>
+                      disabled={editorBusy || changingArchiveId !== null}
+                    >
                       Edit Product
                     </button>
-                    <button type="button"
-                      className={isArchived ? "admin-archive-button restore" : "admin-archive-button"}
+                    <button
+                      type="button"
+                      className={
+                        isArchived
+                          ? "admin-archive-button restore"
+                          : "admin-archive-button"
+                      }
                       onClick={() => handleArchiveChange(product)}
-                      disabled={editorBusy || changingArchiveId !== null}>
+                      disabled={editorBusy || changingArchiveId !== null}
+                    >
                       {changingArchiveId === product.id
                         ? "Updating..."
-                        : isArchived ? "Restore Product" : "Archive Product"}
+                        : isArchived
+                          ? "Restore Product"
+                          : "Archive Product"}
                     </button>
                   </div>
                 </article>
@@ -803,13 +1011,25 @@ export default function Admin() {
       <form onSubmit={handleLogin}>
         <div>
           <label htmlFor="admin-email">Email</label>
-          <input id="admin-email" type="email" autoComplete="username"
-            value={email} onChange={(event) => setEmail(event.target.value)} required />
+          <input
+            id="admin-email"
+            type="email"
+            autoComplete="username"
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            required
+          />
         </div>
         <div>
           <label htmlFor="admin-password">Password</label>
-          <input id="admin-password" type="password" autoComplete="current-password"
-            value={password} onChange={(event) => setPassword(event.target.value)} required />
+          <input
+            id="admin-password"
+            type="password"
+            autoComplete="current-password"
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+            required
+          />
         </div>
         <button type="submit" disabled={submitting}>
           {submitting ? "Signing in..." : "Admin Login"}
