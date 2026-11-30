@@ -45,10 +45,12 @@ function CustomerCheckoutOnly({ children, returnTo = "/checkout" }) {
   }
 
   if (!user || user.role !== "CUSTOMER") {
-    <Navigate
-      to={`/auth?mode=login&next=${encodeURIComponent(returnTo)}`}
-      replace
-    />;
+    return (
+      <Navigate
+        to={`/auth?mode=login&next=${encodeURIComponent(returnTo)}`}
+        replace
+      />
+    );
   }
 
   return children;
